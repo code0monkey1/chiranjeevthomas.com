@@ -18,6 +18,7 @@ const SiteSchema = z.object({
   intro: z.string(),
   location: z.string(),
   email: z.string().email(),
+  signal: z.string().url(),
   availability: z.string(),
   photo: z.object({ src: z.string(), alt: z.string(), width: z.number(), height: z.number() }),
   socials: z.object({ github: z.string().url(), linkedin: z.string().url(), medium: z.string().url().optional() }),
