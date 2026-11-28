@@ -674,7 +674,24 @@ html.dialog-open { overflow: hidden; }
 
 /* ---------- contact ---------- */
 .contact { background: var(--contact-bg); color: #fff; }
-.contact-inner { display: flex; flex-direction: column; gap: 24px; }
+.contact-inner { display: grid; align-items: center; gap: clamp(32px, 6vw, 80px); }
+.contact-copy { display: grid; gap: 24px; }
+@media (min-width: 768px) {
+  .contact-inner { grid-template-columns: minmax(0, 1fr) auto; }
+}
+.contact-signal {
+  justify-self: start;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 16px 20px 8px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: var(--radius);
+}
+.contact-signal h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.contact-signal img { display: block; width: 180px; max-width: 100%; height: auto; border-radius: 8px; }
+.contact-signal a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sand); text-underline-offset: 4px; }
 .contact h2 { margin: 0; font-size: clamp(30px, 1.6vw + 20px, 44px); letter-spacing: -0.02em; font-weight: 600; }
 .contact p { margin: 12px 0 0; max-width: 62ch; font-size: 18px; line-height: 1.55; color: #d6d3d1; }
 .contact .btn { color: #0c0a09; }
