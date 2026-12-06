@@ -40,6 +40,8 @@ export const vectorSearchEnabled = () => !!process.env.PINECONE_API_KEY;
 
 let client: Pinecone | null = null;
 const pinecone = () => (client ??= new Pinecone({ apiKey: process.env.PINECONE_API_KEY! }));
+/** The shared Pinecone client (one per instance), also used by the answer cache (lib/semantic-cache.ts). */
+export const pineconeClient = pinecone;
 
 export function getNamespace(name = resolveNamespace()): VectorNamespace {
   return pinecone().index(INDEX_NAME).namespace(name) as unknown as VectorNamespace;
@@ -202,12 +204,12 @@ export async function pruneNamespaces(index: PrunableIndex, live: string, prefix
   return { kept, deleted };
 }
 
-/** The real index, for pruneNamespaces. */
-export const prunableIndex = (): PrunableIndex => {
-  const idx = pinecone().index(INDEX_NAME);
+/** A real index, for pruneNamespaces: the content index by default, or another one (the answer cache's). */
+export const prunableIndex = (indexName = INDEX_NAME): PrunableIndex => {
+  const idx = pinecone().index(indexName);
   return {
     listNamespaces: (o) => idx.listNamespaces(o) as never,
     deleteNamespace: (name) => idx.deleteNamespace(name),
-    namespace: (name) => getNamespace(name),
+    namespace: (name) => idx.namespace(name) as unknown as VectorNamespace,
   };
 };

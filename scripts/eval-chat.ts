@@ -4,18 +4,27 @@
  * 2. Vector sync (fake Pinecone): only new/changed chunks are upserted, deleted chunks are removed.
  * 3. Hybrid fusion (fake dense results): a chunk found only by meaning still reaches the top results.
  * 4. Agent loop (mocked model): tool call → answer with citations → only retrieved ids survive.
- * 5. Live (optional): with PINECONE_API_KEY, paraphrased questions must hit by meaning;
- *    with GROQ_API_KEY, asks the real model and checks answers are grounded.
+ * 5. Answer cache (fake Pinecone, mocked model and verifier): exact and semantic hits, the entity guard,
+ *    the verifier, budgets, upgrades and what is stored.
+ * 6. Live (optional): with PINECONE_API_KEY, paraphrased questions must hit by meaning;
+ *    with GROQ_API_KEY, asks the real model and checks answers are grounded; with both, a paraphrase of a
+ *    cached question is answered from the real cache without an agent run.
  */
+import { createHash } from "node:crypto";
 import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 import { buildIndex, fuse, keywordSearch, search, searchWithTrace, useDenseSearch } from "../lib/search-index";
 import { FALLBACK_MODEL, MAX_SEARCHES, MODEL, finalize, notCovered, runAgent } from "../lib/agent";
-import { STAMP_RECORD, corpusHash, denseSearch, pruneNamespaces, stamp, syncRecords, vectorSearchEnabled, type PrunableIndex, type VectorNamespace } from "../lib/vector-store";
+import { STAMP_RECORD, corpusHash, denseSearch, pineconeClient, pruneNamespaces, stamp, syncRecords, vectorSearchEnabled, type PrunableIndex, type VectorNamespace } from "../lib/vector-store";
 import { resolveNamespace } from "../lib/namespace";
 import { checkWidgets, getPosts, getProjects } from "../lib/content";
-import { cachedTrace, normalizeQuestion } from "../lib/answer-cache";
-import { answerStore, cacheSkipReason, isCacheable, questionKey, setAnswerStore } from "../lib/answer-store";
+import { cachedTrace, normalizeQuestion, type CachedAnswer } from "../lib/answer-cache";
+import { cacheSkipReason, isCacheable, questionKey } from "../lib/answer-store";
+import { QCACHE_INDEX, answerCache, fromMeta, pineconeCache, setAnswerCache, toMeta, type AnswerCache } from "../lib/semantic-cache";
+import { ENTITY_SLUGS, entityTags, sameEntities } from "../lib/entities";
+import { VERIFIER_MODEL, VERIFIER_PROMPT, verifyCachedAnswer } from "../lib/verifier";
+import { qcachePrefix, resolveQcacheNamespace } from "../lib/namespace";
+import { experience } from "../lib/content";
 
 const CASES: Array<[string, string[]]> = [
   ["How does InvoiceChaser keep a human in the loop?", ["/projects/invoicechaser"]],
@@ -25,6 +34,8 @@ const CASES: Array<[string, string[]]> = [
   ["How can I contact him?", ["mailto:"]],
   ["Does he know LangGraph?", ["/#skills", "/projects/invoicechaser"]],
 ];
+// A cached question and a paraphrase the calibration verified (evals/semantic-pairs.json), for the live cache check.
+const LIVE_CACHE_PAIR = ["How does InvoiceChaser keep a human in the loop?", "Does InvoiceChaser need human approval before sending emails?"] as const;
 // Paraphrases with almost no word overlap: keyword search misses these, embeddings must find them.
 const SEMANTIC_CASES: Array<[string, string[]]> = [
   ["How does he keep tabs on what an AI is doing behind the scenes?", ["/projects/agent-observability"]],
@@ -45,6 +56,39 @@ function fakeNamespace() {
     async update({ id, metadata }) { const r = store.get(id); if (r) store.set(id, { ...r, ...metadata }); log.updated++; },
   };
   return { ns, store, log };
+}
+
+/**
+ * In-memory stand-in for the answer cache's Pinecone namespace: stores what Pinecone would store (the
+ * metadata from toMeta) and finds similar questions by cosine similarity. `putDelay` gives writes Pinecone-like
+ * latency, so the evals can see that they happen after the response.
+ */
+function fakeAnswerCache(embed: (text: string) => number[], putDelay = 0) {
+  const records = new Map<string, { vector: number[]; meta: ReturnType<typeof toMeta> }>();
+  const log = { embeds: 0, gets: 0, similars: 0, puts: 0, patches: 0 };
+  const cos = (a: number[], b: number[]) => { let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] ** 2; y += b[i] ** 2; } return d / Math.sqrt(x * y); };
+  const state = { records, log, writeDoneAt: 0, cache: null as unknown as AnswerCache };
+  state.cache = {
+    async embed(text) { log.embeds++; return embed(text); },
+    async get(id) { log.gets++; return fromMeta(records.get(id)?.meta); },
+    async similar(v, k) {
+      log.similars++;
+      return [...records].flatMap(([id, r]) => { const entry = fromMeta(r.meta); return entry ? [{ id, score: cos(v, r.vector), entry }] : []; }).sort((a, b) => b.score - a.score).slice(0, k);
+    },
+    async put(id, vector, entry) {
+      if (putDelay) await new Promise((res) => setTimeout(res, putDelay));
+      records.set(id, { vector, meta: toMeta(entry) }); log.puts++; state.writeDoneAt = performance.now();
+      return "ok";
+    },
+    async patch(id, fields) {
+      if (putDelay) await new Promise((res) => setTimeout(res, putDelay));
+      const r = records.get(id);
+      if (!r) return false;
+      records.set(id, { vector: r.vector, meta: toMeta({ ...fromMeta(r.meta)!, ...fields }) }); log.patches++;
+      return true;
+    },
+  };
+  return state;
 }
 
 let fail = 0;
@@ -320,44 +364,166 @@ console.log("\nMeaning-search health");
   const downRun = await runWith(down);
   check(!downRun.meaningOk && downRun.meaningHits === 0, "an agent run whose search fell back to keywords is marked not ok");
 }
-const hitTrace = cachedTrace({ result: good, model: MODEL, createdAt: "2026-11-22T10:00:00.000Z" }, "runtime", 12);
+const at = "2026-11-22T10:00:00.000Z";
+const hitTrace = cachedTrace({ result: good, model: MODEL, createdAt: at }, "exact", { lookupMs: 12 });
 check(
-  hitTrace[0].label === "Cache hit · runtime · 12ms" && hitTrace[1].label === "Original run" && hitTrace.slice(2).every((s) => s.kind === "step") && hitTrace.length === good.trace.length + 2,
-  "cache-hit trace: hit step first, then the original run's steps demoted to sub-steps",
+  hitTrace[0].label === "Cache hit · exact · 12ms" && hitTrace[1].label === "Original run" && hitTrace.slice(2).every((s) => s.kind === "step") && hitTrace.length === good.trace.length + 2,
+  "exact cache-hit trace: hit step first, then the original run's steps demoted to sub-steps",
 );
-check(cachedTrace({ result: good, model: MODEL, createdAt: "2026-11-22T10:00:00.000Z" }, "build")[0].label === "Cache hit · build-time", "build-time hits are labelled as such");
-// A broken store degrades to a miss / no-op instead of failing the request.
-setAnswerStore({ get: async () => { throw new Error("blobs down"); }, set: async () => { throw new Error("blobs down"); } });
-const broken = answerStore()!;
+check(cachedTrace({ result: good, model: MODEL, createdAt: at }, "build")[0].label === "Cache hit · build-time", "build-time hits are labelled as such");
+const semTrace = cachedTrace({ result: good, model: MODEL, createdAt: at }, "semantic", { lookupMs: 640, score: 0.912, verifier: "qwen/x" });
+check(
+  semTrace[0].label === "Cache hit · semantic · 0.91 similar · verified · 640ms" && /similar question/.test(semTrace[0].detail) && semTrace[0].detail.includes("qwen/x") && semTrace[1].label === "Original run",
+  "semantic cache-hit trace says a similar question was answered, with the score and which model verified it",
+);
+check(/precomputed 2026-11-22/.test(cachedTrace({ result: good, model: MODEL, createdAt: at, source: "build" }, "semantic", { score: 0.8 })[0].detail), "a hit on a seeded suggestion says it was precomputed for this deploy");
+
+console.log("\nAnswer cache: what is stored");
+{
+  const entry: CachedAnswer = { result: good, model: MODEL, createdAt: at, entities: ["invoicechaser"], source: "runtime" };
+  const meta = toMeta(entry);
+  check(Object.keys(meta).sort().join() === "createdAt,entities,kind,model,result,source", `stored fields: ${Object.keys(meta).sort().join(", ")} (no question field)`);
+  check(Object.values(meta).every((v) => typeof v === "string"), "every stored field is a flat string (Pinecone metadata)");
+  const back = fromMeta(meta)!;
+  check(back.result.answer === good.answer && back.model === MODEL && back.entities!.join() === "invoicechaser" && back.source === "runtime", "an entry survives the round trip through Pinecone metadata");
+  check(fromMeta({ kind: "stamp" } as never) === null && fromMeta(undefined) === null && fromMeta({ kind: "answer", result: "{broken" } as never) === null, "the namespace's stamp record and unreadable records are never served as answers");
+  check(fromMeta(toMeta({ ...entry, entities: [] }))!.entities!.length === 0, "an entry naming no entities reads back with none");
+}
+
+console.log("\nAnswer cache: entity guard");
+check(entityTags("What stack did InvoiceChaser use?").join() === "invoicechaser", "a question naming a project → its slug");
+check(entityTags("invoice-chaser's approvals").join() === "invoicechaser" && entityTags("What did he do at REFERFEE?").join() === "devreferral", "hyphens, possessives, case and aliases don't matter");
+check(entityTags("What did he build at Grabbit and DevReferral?").join() === "grabbit,devreferral" && sameEntities(entityTags("DevReferral or Grabbit?"), entityTags("What did he build at Grabbit and DevReferral?")), "several entities, compared in a fixed order");
+check(entityTags("What's his experience with RAG?").length === 0, "a question naming no entity → none");
+check(!sameEntities(entityTags("How does InvoiceChaser keep a human in the loop?"), entityTags("How does DevReferral keep a human in the loop?")), "different projects never match");
+check(!sameEntities(entityTags("What stack did it use?"), entityTags("What stack did InvoiceChaser use?")), "a question naming no project never matches one that names a project");
+check(experience.every((j) => entityTags(j.company).length > 0), `every company in experience.yaml is in the vocabulary [${experience.map((j) => j.company).join(", ")}]`);
+check(["InvoiceChaser", "Miso", "DevReferral"].every((n) => entityTags(n).length === 1) && ENTITY_SLUGS.includes("grabbit"), "every project with its own name is in the vocabulary");
+
+console.log("\nAnswer cache: verifier (mocked model)");
+{
+  process.env.MISO_VERIFY_TIMEOUT_MS = "300";
+  let sent: Record<string, unknown> = {};
+  const reply = (content: string | null, status = 200) => (async (_u: unknown, init?: RequestInit) => {
+    sent = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status });
+  }) as typeof fetch;
+  const yes = await verifyCachedAnswer("Does InvoiceChaser need approval?", "Every draft pauses for approval.", "k", reply('{"answers": true}'));
+  check(yes.ok && yes.outcome === "yes", "verifier yes → serve");
+  const msgs = sent.messages as Array<{ role: string; content: string }>;
+  check(
+    sent.model === VERIFIER_MODEL && sent.temperature === 0 && (sent.response_format as { type: string }).type === "json_object" && msgs[0].content === VERIFIER_PROMPT
+      && /QUESTION: Does InvoiceChaser need approval\?/.test(msgs[1].content) && /ANSWER: Every draft pauses/.test(msgs[1].content),
+    `one JSON-mode call to ${VERIFIER_MODEL} with the new question and the cached answer`,
+  );
+  check(/JSON/.test(VERIFIER_PROMPT) && /different project/.test(VERIFIER_PROMPT) && /broader, narrower/.test(VERIFIER_PROMPT), "the prompt asks for JSON and rejects other entities and broader or narrower questions");
+  check(!(await verifyCachedAnswer("q", "a", "k", reply('{"answers": false}'))).ok, "verifier no → don't serve");
+  const bad = await verifyCachedAnswer("q", "a", "k", reply("maybe"));
+  check(!bad.ok && bad.outcome === "bad-reply", "an unreadable reply is a no");
+  check(!(await verifyCachedAnswer("q", "a", "k", reply('{"answers": "yes"}'))).ok, "anything but a JSON true is a no");
+  const err = await verifyCachedAnswer("q", "a", "k", reply(null, 429));
+  check(!err.ok && err.outcome === "http-error", "a rate-limited or failed call is a no (no fallback model, no retry)");
+  const tv = performance.now();
+  const hang = await verifyCachedAnswer("q", "a", "k", ((_u: unknown, init?: RequestInit) => new Promise((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))))) as typeof fetch);
+  check(!hang.ok && hang.outcome === "timeout" && performance.now() - tv < 1000, `a hanging call times out as a no (${Math.round(performance.now() - tv)}ms)`);
+  const thrown = await verifyCachedAnswer("q", "a", "k", (async () => { throw new Error("network"); }) as typeof fetch);
+  check(!thrown.ok && thrown.outcome === "error", "a network error is a no");
+  delete process.env.MISO_VERIFY_TIMEOUT_MS;
+}
+
+console.log("\nAnswer cache: namespaces, budgets, pruning");
+check(resolveQcacheNamespace({ CONTEXT: "production", DEPLOY_ID: "d1" } as never) === "qcache-production-d1", "production deploy → qcache-production-<deploy id>");
+check(resolveQcacheNamespace({ CONTEXT: "deploy-preview", DEPLOY_ID: "d2" } as never) === "qcache-preview-d2" && resolveQcacheNamespace({ CONTEXT: "branch-deploy", DEPLOY_ID: "d3" } as never) === "qcache-preview-d3", "previews and branch deploys → qcache-preview-<deploy id>");
+check(resolveQcacheNamespace({} as never) === null && resolveQcacheNamespace({ CONTEXT: "production" } as never) === null, "no Netlify build or no deploy id → no namespace (cache off)");
+check(resolveQcacheNamespace({ MISO_QCACHE_NAMESPACE: "qcache-local" } as never) === "qcache-local", "MISO_QCACHE_NAMESPACE wins (to try the cache locally)");
+check(qcachePrefix({ CONTEXT: "production" } as never) === "qcache-production-" && qcachePrefix({} as never) === null, "answer-cache prune prefix per environment");
+{
+  const { takeVerify, overLimit, limited, resetLimiter } = await import("../lib/chat-limiter");
+  const saved = [process.env.CHAT_VERIFY_DAILY_LIMIT, process.env.CHAT_DAILY_LIMIT];
+  process.env.CHAT_VERIFY_DAILY_LIMIT = "2"; process.env.CHAT_DAILY_LIMIT = "1";
+  resetLimiter();
+  check(takeVerify() && takeVerify() && !takeVerify(), "takeVerify refuses once the verifier budget is used up");
+  check(!overLimit("8.8.8.8") && !overLimit("8.8.8.8") && limited("8.8.8.8") === false, "overLimit only peeks: it never counts a question");
+  check(overLimit("8.8.8.8"), "…and is true once the visitor has used their questions");
+  for (const [k, v] of [["CHAT_VERIFY_DAILY_LIMIT", saved[0]], ["CHAT_DAILY_LIMIT", saved[1]]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  resetLimiter();
+}
+{
+  // Answer-cache namespaces are pruned with the same rule as content ones: the live deploy's and the 4 newest published.
+  const now = new Date("2026-11-22T12:00:00Z");
+  const spaces = new Map<string, ReturnType<typeof fakeNamespace>>();
+  for (const i of [1, 2, 3, 4, 5, 6, 7]) {
+    const f = fakeNamespace();
+    f.store.set(STAMP_RECORD, { id: STAMP_RECORD, kind: "stamp", publishedAt: new Date(now.getTime() - (100 - i) * 3600_000).toISOString() });
+    spaces.set(`qcache-production-d${i}`, f);
+  }
+  const live = fakeNamespace();
+  live.store.set(STAMP_RECORD, { id: STAMP_RECORD, kind: "stamp", syncedAt: now.toISOString() });
+  spaces.set("qcache-production-live", live);
+  spaces.set("production-content", fakeNamespace());
+  const index: PrunableIndex = {
+    async listNamespaces(o) { return { namespaces: [...spaces.keys()].filter((n) => !o?.prefix || n.startsWith(o.prefix)).map((name) => ({ name })) }; },
+    async deleteNamespace(name) { spaces.delete(name); },
+    namespace: (name) => spaces.get(name)!.ns,
+  };
+  const pr = await pruneNamespaces(index, "qcache-production-live", "qcache-production-", now, () => {});
+  check(
+    pr.kept.length === 5 && pr.kept.includes("qcache-production-live") && ["d4", "d5", "d6", "d7"].every((d) => pr.kept.includes(`qcache-production-${d}`)) && spaces.has("production-content"),
+    `answer caches: live + 4 newest published kept, ${pr.deleted.length} older deleted, content namespaces untouched`,
+  );
+  check(live.store.get(STAMP_RECORD)!.publishedAt === now.toISOString(), "the live deploy's answer cache is stamped as published");
+}
+
+console.log("\nAnswer cache: failures degrade");
+// A broken cache degrades to a miss / no-op instead of failing the request.
+const boom = async (): Promise<never> => { throw new Error("pinecone down"); };
+setAnswerCache({ embed: boom, get: boom, similar: boom, put: boom, patch: boom });
+const broken = answerCache()!;
 check((await broken.get(key)) === null, "a throwing cache read is treated as a miss");
-let wrote = true;
-try { await broken.set(key, { result: good, model: MODEL, createdAt: "x" }); } catch { wrote = false; }
-check(wrote, "a throwing cache write does not throw");
-// A store that never answers must not hang the chat either.
-setAnswerStore({ get: () => new Promise(() => {}), set: () => new Promise(() => {}) });
-const hung = answerStore()!;
+check((await broken.similar([1], 3)).length === 0, "a throwing similarity search finds nothing");
+check((await broken.put(key, [1], { result: good, model: MODEL, createdAt: "x" })) === "failed" && (await broken.patch(key, { model: MODEL })) === false, "a throwing cache write does not throw");
+let embedThrew = false;
+try { await broken.embed("q"); } catch { embedThrew = true; }
+check(embedThrew, "a failed embedding is reported to the caller (it then has no vector to store)");
+// A cache that never answers must not hang the chat either.
+const never = () => new Promise<never>(() => {});
+setAnswerCache({ embed: never, get: never, similar: never, put: never, patch: never });
+const hung = answerCache()!;
 let t0 = performance.now();
 check((await hung.get(key)) === null && performance.now() - t0 < 2500, `a hanging cache read gives up and misses (${Math.round(performance.now() - t0)}ms)`);
 t0 = performance.now();
-await hung.set(key, { result: good, model: MODEL, createdAt: "x" });
-check(performance.now() - t0 < 5000, `a hanging cache write gives up (${Math.round(performance.now() - t0)}ms)`);
-setAnswerStore(undefined);
-check(answerStore() === null, "no Netlify Blobs environment (local, evals) → cache off");
-
-console.log("\nChat route with an in-memory cache store");
+check((await hung.put(key, [1], { result: good, model: MODEL, createdAt: "x" })) === "failed" && performance.now() - t0 < 5000, `a hanging cache write gives up (${Math.round(performance.now() - t0)}ms)`);
+setAnswerCache(undefined);
 {
-  // One question per IP per day, so the rate limiter is easy to observe. Groq is mocked; other traffic passes through.
+  const savedNs = process.env.MISO_QCACHE_NAMESPACE;
+  delete process.env.MISO_QCACHE_NAMESPACE;
+  check(answerCache() === null, "no answer-cache namespace baked in (local dev, evals) → cache off");
+  if (savedNs !== undefined) process.env.MISO_QCACHE_NAMESPACE = savedNs;
+}
+
+console.log("\nChat route with an in-memory answer cache");
+{
+  // One question per IP per day, so the rate limiter is easy to observe. Groq is mocked (the agent's models and
+  // the verifier, told apart by model); other traffic passes through.
   process.env.CHAT_DAILY_LIMIT = "1";
+  process.env.MISO_VERIFY_TIMEOUT_MS = "300";
   const realKey = process.env.GROQ_API_KEY;
   process.env.GROQ_API_KEY = "test-key";
   const realFetch = globalThis.fetch;
-  let groqCalls = 0;
+  let groqCalls = 0, verifierCalls = 0;
   let fallbackNext = false;
   let notCoveredNext = false;
+  let verifierSays: "yes" | "no" | "500" | "hang" = "yes";
   globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
     if (!String(url).includes("api.groq.com")) return realFetch(url, init);
-    groqCalls++;
     const body = JSON.parse(String(init?.body));
+    if (body.model === VERIFIER_MODEL) {
+      verifierCalls++;
+      if (verifierSays === "hang") return new Promise((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+      if (verifierSays === "500") return new Response("upstream error", { status: 500 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answers: verifierSays === "yes" }) } }] }), { status: 200 });
+    }
+    groqCalls++;
     if (fallbackNext && body.model === MODEL) return new Response(JSON.stringify({ error: { message: "Rate limit reached. Please try again in 9.5s." } }), { status: 429 });
     const message = body.messages.at(-1).role === "user"
       ? { role: "assistant", content: null, tool_calls: [{ id: "t1", type: "function", function: { name: "search_portfolio", arguments: JSON.stringify({ query: "InvoiceChaser human approval" }) } }] }
@@ -365,51 +531,155 @@ console.log("\nChat route with an in-memory cache store");
     return new Response(JSON.stringify({ choices: [{ message }] }), { status: 200 });
   }) as typeof fetch;
 
-  const mem = new Map<string, unknown>();
-  let gets = 0, sets = 0, writeDoneAt = 0;
-  setAnswerStore({
-    async get(k) { gets++; return (mem.get(k) as never) ?? null; },
-    async set(k, v) { await new Promise((res) => setTimeout(res, 300)); mem.set(k, v); sets++; writeDoneAt = performance.now(); },
-  });
+  // Fake embeddings: the questions below get hand-made vectors (a paraphrase at 0.95, another project at 0.97,
+  // another aspect at 0.60); any other text gets a pseudo-random vector that is near nothing.
+  const Q = "How does InvoiceChaser keep a human in the loop?";
+  const DIM = 72;
+  const topic = (...xs: number[]) => [...xs, ...Array(DIM - xs.length).fill(0)];
+  const PARA = topic(0.95, 0.31);
+  const TOPICS: Record<string, number[]> = {
+    [normalizeQuestion(Q)]: topic(1),
+    [normalizeQuestion("How does DevReferral keep a human in the loop?")]: topic(0.97, 0, 0.24),
+    [normalizeQuestion("How does InvoiceChaser pick its tools?")]: topic(0.6, 0, 0, 0.8),
+    [normalizeQuestion("What's his experience with RAG?")]: topic(0, 0, 0, 0, 1),
+    [normalizeQuestion("Tell me about his RAG experience")]: topic(0, 0, 0, 0, 0.96, 0.28),
+  };
+  const PARAPHRASES = {
+    yes: "Does InvoiceChaser need a person to approve its emails?",
+    atLimit: "Do InvoiceChaser emails need a human sign-off?",
+    no: "Is a human involved before InvoiceChaser sends anything?",
+    http500: "Does a person check InvoiceChaser drafts first?",
+    hang: "Must someone approve InvoiceChaser emails?",
+    budget: "Who approves InvoiceChaser's emails?",
+    off: "Does InvoiceChaser ask before sending?",
+    fallback: "Does InvoiceChaser wait for a human before emailing?",
+  };
+  for (const p of Object.values(PARAPHRASES)) TOPICS[normalizeQuestion(p)] = PARA;
+  const hashVec = (t: string) => { const h = createHash("sha512").update(t).digest(); return Array.from({ length: DIM }, (_, i) => (i < 8 ? 0 : (h[i - 8] & 1 ? 1 : -1) * (1 + (h[i - 8] >> 6)))); };
+  let embedFails = false;
+  const fc = fakeAnswerCache((t) => { if (embedFails) throw new Error("embed down"); return TOPICS[t] ?? hashVec(t); }, 300);
+  setAnswerCache(fc.cache);
   const ic = docs.find((d) => d.id === "invoicechaser")!;
-  useDenseSearch(async () => [{ id: ic.id, score: 0.4, title: ic.title, href: ic.href, text: ic.text, source: ic.source, project: ic.project }]);
+  let denseCalls = 0;
+  useDenseSearch(async () => { denseCalls++; return [{ id: ic.id, score: 0.4, title: ic.title, href: ic.href, text: ic.text, source: ic.source, project: ic.project }]; });
   const { POST } = await import("../app/api/chat/route");
   const ask = async (ip: string, question: string, history: unknown[] = []) => {
     const res = await POST(new Request("http://local/api/chat", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify({ question, history }) }));
     const text = await res.text();
     return { status: res.status, text, closedAt: performance.now() };
   };
-  const Q = "How does InvoiceChaser keep a human in the loop?";
-
-  const miss = await ask("10.0.0.1", Q);
-  check(miss.status === 200 && miss.text.includes("Cache miss") && groqCalls === 2, `first ask: cache miss, agent runs (${groqCalls} Groq calls)`);
-  check(sets === 0, "the response stream closes before the cache write finishes");
-  await new Promise((res) => setTimeout(res, 500));
-  check(sets === 1 && writeDoneAt > miss.closedAt, "the grounded answer is written to the cache after the response");
-
-  const before = groqCalls;
-  const hit = await ask("10.0.0.1", "how does invoicechaser keep a human in the loop"); // same IP: its 1 question is used up
-  check(hit.status === 200 && hit.text.includes("Cache hit · runtime") && groqCalls === before, "repeat (normalised) question: cache hit, no Groq call, not rate-limited");
-
-  const [g0, s0] = [gets, sets];
-  const follow = await ask("10.0.0.2", Q, [{ role: "user", content: "Tell me about InvoiceChaser." }, { role: "assistant", content: "It chases invoices." }]);
-  await new Promise((res) => setTimeout(res, 500));
-  check(follow.status === 200 && gets === g0 && sets === s0, "follow-up questions neither read nor write the cache");
-
-  fallbackNext = true;
-  const s1 = sets;
-  const fb = await ask("10.0.0.3", "What does InvoiceChaser do?");
-  await new Promise((res) => setTimeout(res, 500));
   const settle = () => new Promise((res) => setTimeout(res, 1500));
   const logs: string[] = [];
   const realInfo = console.info;
   console.info = (...a: unknown[]) => { logs.push(a.join(" ")); };
+  const counts = () => ({ groq: groqCalls, verify: verifierCalls, dense: denseCalls, ...fc.log });
+
+  // 1. A first question: nothing cached, the agent runs, and its answer is stored after the response.
+  const miss = await ask("10.0.0.1", Q);
+  check(miss.status === 200 && miss.text.includes("Cache miss") && /no stored answer for this question or a similar one/.test(miss.text) && groqCalls === 2 && verifierCalls === 0, `first ask: cache miss, agent runs (${groqCalls} Groq calls), no verifier call`);
+  check(fc.log.puts === 0, "the response stream closes before the cache write finishes");
+  await new Promise((res) => setTimeout(res, 600));
+  const stored = fc.records.get(questionKey(Q));
+  check(fc.log.puts === 1 && !!stored && fc.writeDoneAt > miss.closedAt, "the grounded answer is written to the cache after the response");
+  check(!!stored && stored.vector.join() === TOPICS[normalizeQuestion(Q)].join() && stored.meta.entities === "invoicechaser" && stored.meta.source === "runtime", "stored with the question's embedding and its entity slug");
+  check(!!stored && !Object.values(stored.meta).some((v) => String(v).toLowerCase().includes(normalizeQuestion(Q))), "no stored field holds the visitor's question");
+
+  // 2. The same question again (normalised), from a visitor who has used up their questions.
+  let c = counts();
+  const hit = await ask("10.0.0.1", "how does invoicechaser keep a human in the loop");
+  check(hit.status === 200 && hit.text.includes("Cache hit · exact") && groqCalls === c.groq && verifierCalls === c.verify, "repeat (normalised) question: exact hit, no Groq or verifier call, not rate-limited");
+
+  // 3. The success criterion: a paraphrase is answered from the cache with no fresh retrieval.
+  c = counts();
+  const para = await ask("10.0.0.7", PARAPHRASES.yes);
+  check(para.status === 200 && para.text.includes("Cache hit · semantic · 0.95 similar · verified") && para.text.includes("Every draft pauses for approval"), "paraphrase of a cached question: semantic hit with the cached answer");
+  check(groqCalls === c.groq && denseCalls === c.dense && verifierCalls === c.verify + 1, `…with no agent call and no search, only one verifier call (agent +${groqCalls - c.groq}, search +${denseCalls - c.dense}, verifier +${verifierCalls - c.verify})`);
+  await settle();
+  check(fc.log.puts === c.puts && fc.log.patches === c.patches && groqCalls === c.groq, "…and nothing is written or upgraded for a semantic hit");
+  check(logs.some((l) => /^\[answer-cache\] semantic-hit score=0\.95\d key=[0-9a-f]{12} verify=\d+ms ms=\d+$/.test(l)), "…and it is logged with the score and hash key");
+
+  // 4. A visitor at their daily limit gets exact hits only: no verifier call, then the usual 429.
+  c = counts();
+  const capped = await ask("10.0.0.1", PARAPHRASES.atLimit);
+  check(capped.status === 429 && verifierCalls === c.verify && groqCalls === c.groq, "a visitor at the daily limit gets no semantic check (no verifier call) and is rate-limited");
+
+  // 5. The verifier says the cached answer doesn't fit: the agent answers live, and that answer is stored for its own question.
+  verifierSays = "no";
+  c = counts();
+  const vno = await ask("10.0.0.8", PARAPHRASES.no);
+  check(vno.status === 200 && vno.text.includes("Cache miss") && /found its answer doesn't fit this question/.test(vno.text) && verifierCalls === c.verify + 1 && groqCalls === c.groq + 2, "verifier says no → the trace says why, and the agent answers live");
+  await settle();
+  check(fc.log.puts === c.puts + 1 && fc.records.has(questionKey(PARAPHRASES.no)), "…and the live answer is stored under its own question");
+
+  // 6. The verifier fails or hangs: treated as a no.
+  verifierSays = "500";
+  c = counts();
+  const v500 = await ask("10.0.0.9", PARAPHRASES.http500);
+  check(v500.text.includes("Cache miss") && /checking its answer failed \(http-error\)/.test(v500.text) && groqCalls === c.groq + 2, "a failed verifier call → answered live");
+  verifierSays = "hang";
+  c = counts();
+  const tHang = performance.now();
+  const vhang = await ask("10.0.0.10", PARAPHRASES.hang);
+  check(vhang.text.includes("Cache miss") && /checking its answer failed \(timeout\)/.test(vhang.text) && groqCalls === c.groq + 2 && performance.now() - tHang < 3000, `a hanging verifier times out → answered live (${Math.round(performance.now() - tHang)}ms)`);
+  verifierSays = "yes";
+
+  // 7. Close in meaning but about another project: rejected by the entity guard, the verifier is never asked.
+  c = counts();
+  const swap = await ask("10.0.0.11", "How does DevReferral keep a human in the loop?");
+  check(swap.text.includes("Cache miss") && /names a different project or company/.test(swap.text) && verifierCalls === c.verify && groqCalls === c.groq + 2, "same wording about another project (0.97 similar): entity guard rejects it, no verifier call");
+
+  // 8. Below the similarity threshold: not even shown to the verifier.
+  c = counts();
+  const far = await ask("10.0.0.12", "How does InvoiceChaser pick its tools?");
+  check(far.text.includes("Cache miss") && /too different to reuse/.test(far.text) && verifierCalls === c.verify && groqCalls === c.groq + 2, "another aspect of the same project (0.60 similar): below the threshold, no verifier call");
+
+  // 9. The verifier's daily budget is spent: no check, answered live.
+  process.env.CHAT_VERIFY_DAILY_LIMIT = "0";
+  c = counts();
+  const spent = await ask("10.0.0.13", PARAPHRASES.budget);
+  check(spent.text.includes("Cache miss") && /budget for checking similar answers is used up/.test(spent.text) && verifierCalls === c.verify && groqCalls === c.groq + 2, "verifier budget used up → no check, answered live");
+  delete process.env.CHAT_VERIFY_DAILY_LIMIT;
+
+  // 10. The kill switch turns off matching by meaning only.
+  process.env.MISO_SEMANTIC_CACHE = "off";
+  c = counts();
+  const exactOff = await ask("10.0.0.14", Q);
+  check(exactOff.text.includes("Cache hit · exact"), "MISO_SEMANTIC_CACHE=off: same-wording hits still work");
+  const paraOff = await ask("10.0.0.15", PARAPHRASES.off);
+  check(paraOff.text.includes("Cache miss") && /matching similar questions is turned off/.test(paraOff.text) && verifierCalls === c.verify && fc.log.similars === c.similars, "…but a paraphrase isn't searched for or verified");
+  delete process.env.MISO_SEMANTIC_CACHE;
+
+  // 11. Follow-ups never touch the cache.
+  await settle();
+  c = counts();
+  const follow = await ask("10.0.0.2", Q, [{ role: "user", content: "Tell me about InvoiceChaser." }, { role: "assistant", content: "It chases invoices." }]);
+  await settle();
+  check(follow.status === 200 && fc.log.gets === c.gets && fc.log.embeds === c.embeds && fc.log.similars === c.similars && fc.log.puts === c.puts && verifierCalls === c.verify, "follow-up questions neither read nor write the cache");
+
+  // 12. The question can't be embedded: answered live, and not stored (no vector to store it under).
+  embedFails = true;
+  c = counts();
+  const noVec = await ask("10.0.0.16", "Can InvoiceChaser run without embeddings?");
+  await settle();
+  check(noVec.status === 200 && groqCalls === c.groq + 2 && fc.log.puts === c.puts && logs.some((l) => /^\[answer-cache\] skip no-embedding key=[0-9a-f]{12}$/.test(l)), "embedding fails → answered live, the answer is not stored, and the skip is logged");
+  embedFails = false;
+
+  // 13. A seeded suggestion answer (precomputed at build) is found by meaning too.
+  const S = "What's his experience with RAG?";
+  await fc.cache.put(questionKey(S), TOPICS[normalizeQuestion(S)], { result: good, model: MODEL, createdAt: at, entities: [], source: "build" });
+  const seeded = await ask("10.0.0.17", "Tell me about his RAG experience");
+  check(seeded.text.includes("Cache hit · semantic") && seeded.text.includes("precomputed 2026-11-22"), "a paraphrase of a suggestion bubble is answered from its seeded build-time answer");
+
+  // 14. Fallback-model answers: cached, then upgraded in the background on exact hits only.
+  fallbackNext = true;
   const FQ = "What does InvoiceChaser do?";
   const fkey = questionKey(FQ);
-  const entry = () => mem.get(fkey) as { model: string; createdAt: string; upgradeAfter?: string } | undefined;
+  c = counts();
+  const fb = await ask("10.0.0.3", FQ);
   fallbackNext = false;
   await settle();
-  check(fb.status === 200 && sets === s1 + 1 && entry()?.model === FALLBACK_MODEL, "an answer from the fallback model is shown and cached, recorded as the fallback model's");
+  const entry = () => fromMeta(fc.records.get(fkey)?.meta);
+  check(fb.status === 200 && fc.log.puts === c.puts + 1 && entry()?.model === FALLBACK_MODEL, "an answer from the fallback model is shown and cached, recorded as the fallback model's");
 
   const limitedNow = await ask("10.0.0.3", "Something not cached yet?");
   check(limitedNow.status === 429, "uncached questions still count against the rate limit");
@@ -418,27 +688,31 @@ console.log("\nChat route with an in-memory cache store");
   const c0 = groqCalls;
   const fresh = await ask("10.0.0.4", FQ);
   await settle();
-  check(fresh.text.includes("Cache hit · runtime") && groqCalls === c0, "a fresh fallback entry is a cache hit and triggers no upgrade run (cooldown)");
+  check(fresh.text.includes("Cache hit · exact") && groqCalls === c0, "a fresh fallback entry is an exact hit and triggers no upgrade run (cooldown)");
 
   // Past its window, a hit still returns the cached answer unchanged, and a main-model run replaces the entry.
-  const age = (ms: number) => mem.set(fkey, { ...entry()!, createdAt: new Date(Date.now() - ms).toISOString(), upgradeAfter: undefined });
-  age(120_000);
-  const cachedAnswer = (entry() as unknown as { result: { answer: string } }).result.answer;
+  const age = (k: string, ms: number, model?: string) => {
+    const r = fc.records.get(k)!;
+    const e = fromMeta(r.meta)!;
+    delete e.upgradeAfter;
+    fc.records.set(k, { vector: r.vector, meta: toMeta({ ...e, ...(model ? { model } : {}), createdAt: new Date(Date.now() - ms).toISOString() }) });
+  };
+  age(fkey, 120_000);
+  const cachedAnswer = entry()!.result.answer;
   const due = await ask("10.0.0.4", FQ);
-  check(due.text.includes("Cache hit · runtime") && due.text.includes(cachedAnswer.slice(0, 20)) && groqCalls === c0, "a due fallback hit is answered from the cache at once, before any upgrade run");
+  check(due.text.includes("Cache hit · exact") && due.text.includes(cachedAnswer.slice(0, 20)) && groqCalls === c0, "a due fallback hit is answered from the cache at once, before any upgrade run");
   await settle();
   check(groqCalls === c0 + 2 && entry()?.model === MODEL, "the background upgrade replaces the fallback entry with a main-model answer");
 
   // A main-model entry is never replaced by a fallback one.
-  const sBefore = sets;
-  const cA = groqCalls;
+  c = counts();
   const main = await ask("10.0.0.4", FQ);
   await settle();
-  check(main.text.includes("Cache hit") && groqCalls === cA && sets === sBefore, "a main-model entry triggers no upgrade");
+  check(main.text.includes("Cache hit") && groqCalls === c.groq && fc.log.patches === c.patches, "a main-model entry triggers no upgrade");
 
   // Upgrade still rate-limited: the entry stays and a new cooldown is set.
   fallbackNext = true;
-  mem.set(fkey, { ...(mem.get(fkey) as object), model: FALLBACK_MODEL, createdAt: new Date(Date.now() - 120_000).toISOString() });
+  age(fkey, 120_000, FALLBACK_MODEL);
   const cB = groqCalls;
   await ask("10.0.0.4", FQ);
   await settle();
@@ -452,22 +726,28 @@ console.log("\nChat route with an in-memory cache store");
   check(groqCalls === cC, "an entry inside its cooldown triggers no agent call");
   fallbackNext = false;
 
-  // Two instances race: a main-model entry exists although this instance saw a miss. The fallback answer must not overwrite it.
+  // A semantic hit on a due fallback entry is served but never upgraded: the visitor's question isn't the entry's.
+  age(questionKey(Q), 120_000, FALLBACK_MODEL);
+  c = counts();
+  const semFb = await ask("10.0.0.18", PARAPHRASES.fallback);
+  await settle();
+  check(semFb.text.includes("Cache hit · semantic") && groqCalls === c.groq && fc.log.patches === c.patches, "a semantic hit on a fallback entry triggers no upgrade");
+
+  // Two instances race: a main-model entry exists although this instance saw a miss (and, written a moment ago,
+  // isn't searchable yet: stored here under an unrelated vector). The fallback answer must not overwrite it.
   const RQ = "Is InvoiceChaser a race?";
   const rkey = questionKey(RQ);
-  const mainEntry = { result: { ...(mem.get(fkey) as { result: object }).result }, model: MODEL, createdAt: "2026-11-22T10:00:00.000Z" };
+  const mainEntry: CachedAnswer = { result: entry()!.result, model: MODEL, createdAt: at, entities: ["invoicechaser"], source: "runtime" };
+  await fc.cache.put(rkey, hashVec("not yet searchable"), mainEntry);
   let hideFirst = true;
-  setAnswerStore({
-    async get(k) { if (k === rkey && hideFirst) { hideFirst = false; return null; } return (mem.get(k) as never) ?? null; },
-    async set(k, v) { mem.set(k, v); sets++; },
-  });
-  mem.set(rkey, mainEntry);
+  setAnswerCache({ ...fc.cache, async get(k) { if (k === rkey && hideFirst) { hideFirst = false; return null; } return fc.cache.get(k); } });
   fallbackNext = true;
   await ask("10.0.0.5", RQ);
   await settle();
-  check((mem.get(rkey) as { model: string }).model === MODEL && (mem.get(rkey) as { createdAt: string }).createdAt === mainEntry.createdAt, "a fallback answer never overwrites a main-model entry");
+  check(entry() !== null && fromMeta(fc.records.get(rkey)!.meta)!.model === MODEL && fromMeta(fc.records.get(rkey)!.meta)!.createdAt === at, "a fallback answer never overwrites a main-model entry");
   check(logs.some((l) => /skip primary-exists key=[0-9a-f]{12}$/.test(l)), "…and the skip is logged");
   fallbackNext = false;
+  setAnswerCache(fc.cache);
 
   // Skipped writes are logged with the rule and the hash, never the question.
   notCoveredNext = true;
@@ -475,7 +755,8 @@ console.log("\nChat route with an in-memory cache store");
   await ask("10.0.0.6", NQ);
   await settle();
   const line = logs.find((l) => /skip not-covered/.test(l)) ?? "";
-  check(/^\[answer-cache\] skip not-covered key=[0-9a-f]{12}$/.test(line) && !/swallow|invoicechaser/i.test(logs.join("\n")), "a rejected answer logs the rule and the hash key, no question text");
+  check(/^\[answer-cache\] skip not-covered key=[0-9a-f]{12}$/.test(line), "a rejected answer logs the rule and the hash key");
+  check(logs.every((l) => !/swallow|invoicechaser|human in the loop|rag experience/i.test(l)), `no cache log line holds question text (${logs.length} lines checked)`);
   notCoveredNext = false;
   console.info = realInfo;
 
@@ -491,9 +772,10 @@ console.log("\nChat route with an in-memory cache store");
     resetLimiter();
   }
 
-  setAnswerStore(undefined);
+  setAnswerCache(undefined);
   useDenseSearch();
   globalThis.fetch = realFetch;
+  delete process.env.MISO_VERIFY_TIMEOUT_MS;
   if (realKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = realKey;
 }
 
@@ -567,6 +849,48 @@ if (process.env.GROQ_API_KEY) {
   check(!pizza.grounded && pizza.sources.length === 0 && !/margherita|pepperoni|hawaiian|neapolitan|veggie|cheese pizza|marinara|diavola/i.test(pizza.answer), `uncovered personal fact is declined, not invented: "${pizza.answer.slice(0, 70)}"`);
   const cat = await say("does he have a cat?", []);
   check(/miso|ragdoll/i.test(cat.answer), `knows about Miso: "${cat.answer.slice(0, 90)}"`);
+}
+
+if (vectorSearchEnabled() && process.env.GROQ_API_KEY) {
+  // The success criterion against the real services: once a question's answer is cached, a paraphrase of it is
+  // answered from Pinecone after the real verifier's check, with no agent run and no search.
+  console.log("\nLive answer cache (Pinecone + Groq)");
+  await new Promise((res) => setTimeout(res, 8000)); // stay under the free tier's tokens-per-minute limit
+  const nsName = `qcache-eval-${Date.now()}`;
+  const liveCache = pineconeCache(nsName);
+  setAnswerCache(liveCache);
+  const realFetch = globalThis.fetch;
+  let agentCalls = 0, verifyCalls = 0;
+  globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url).includes("api.groq.com")) { if (JSON.parse(String(init?.body)).model === VERIFIER_MODEL) verifyCalls++; else agentCalls++; }
+    return realFetch(url, init);
+  }) as typeof fetch;
+  const { POST } = await import("../app/api/chat/route");
+  const askLive = async (ip: string, question: string) => (await POST(new Request("http://local/api/chat", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify({ question, history: [] }) }))).text();
+  const ORIGINAL = LIVE_CACHE_PAIR[0];
+  const PARAPHRASE = LIVE_CACHE_PAIR[1];
+  const liveKey = questionKey(ORIGINAL);
+  try {
+    const first = await askLive("10.9.0.1", ORIGINAL);
+    check(first.includes("Cache miss") && agentCalls >= 2, `live: a new question misses and the agent answers (${agentCalls} agent calls)`);
+    // The write happens after the response, and Pinecone takes a moment before a new record is searchable.
+    const probe = await liveCache.embed(normalizeQuestion(PARAPHRASE));
+    let searchable = false;
+    for (let i = 0; i < 30 && !searchable; i++) { await new Promise((res) => setTimeout(res, 1000)); searchable = (await liveCache.similar(probe, 3)).some((m) => m.id === liveKey); }
+    check(searchable, "live: the answer is stored and can be found by meaning");
+    const raw = (await pineconeClient().index(QCACHE_INDEX).namespace(nsName).fetch({ ids: [liveKey] })).records[liveKey]?.metadata ?? {};
+    check(Object.keys(raw).sort().join() === "createdAt,entities,kind,model,result,source" && !Object.values(raw).some((v) => String(v).toLowerCase().includes(normalizeQuestion(ORIGINAL))), `live: the stored record has no question text [${Object.keys(raw).sort().join(", ")}]`);
+    const [a0, v0] = [agentCalls, verifyCalls];
+    const second = await askLive("10.9.0.2", PARAPHRASE);
+    const label = /Cache hit · semantic[^"]*/.exec(second)?.[0] ?? "no semantic hit";
+    check(second.includes("Cache hit · semantic") && agentCalls === a0 && verifyCalls === v0 + 1, `live: "${PARAPHRASE}" is answered from the cache, no agent run, one verifier call [${label}]`);
+    const third = await askLive("10.9.0.3", ORIGINAL.toLowerCase());
+    check(third.includes("Cache hit · exact") && verifyCalls === v0 + 1, "live: the same question again is an exact hit, with no verifier call");
+  } finally {
+    globalThis.fetch = realFetch;
+    setAnswerCache(undefined);
+    await pineconeClient().index(QCACHE_INDEX).deleteNamespace(nsName).catch(() => {});
+  }
 }
 
 console.log(fail ? `\n${fail} failed` : "\nAll passed");

@@ -1,0 +1,74 @@
+{
+  "How does Miso cache answers?": {
+    "answer": "Miso stores answers in a deploy-scoped Netlify Blob store. Each new deploy starts with an empty cache, and the store is cleared when the deploy is removed, ensuring that any change to content, prompts, or model automatically invalidates the cache. Writes happen after the response finishes, and reads have a short timeout so a slow or unavailable store falls back to a live answer. Typical cache hits take around 60-70 ms.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:45:30.941Z"
+  },
+  "How does InvoiceChaser keep a human in the loop?": {
+    "answer": "InvoiceChaser inserts a HumanInTheLoopMiddleware that pauses the agent whenever it produces a draft-only tool call. The run is checkpointed per invoice (e.g., thread invoice-{id}) and resumes only after a POST to /api/invoices/{id}/resume once a human has approved the draft. This ensures every escalation level’s draft is reviewed before any irreversible action is taken.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:46:00.573Z"
+  },
+  "What's his experience with RAG?": {
+    "answer": "Chiranjeev built an open-source, agentic RAG chatbot that lets users upload PDFs and chat with the documents. The system decides when to retrieve, reranks results with a bge-reranker, and cites sources in every answer. It uses LangChain, Pinecone embeddings, a hybrid keyword-plus-vector search, and Llama 3.3 70B on Groq, delivering ~1-3 s responses with streaming. He also added features like query logs, tracing, authentication, and a UI that shows exactly which passages were used.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:46:29.440Z"
+  },
+  "What has he shipped with LLMs in production?": {
+    "answer": "- He shipped a conversational product-search feature at Grabbit, where an LLM translates natural-language shopper requests into validated Elasticsearch queries for a 14 000+-user delivery platform【grabbit-llm-search】【job-grabbit】  \n- He also deployed LLM-powered components (Groq · Llama 3.3 70B) behind InvoiceChaser, the RAG assistant that powers this site’s chat, delivering real-time, guarded answers to users【skills-llms-prompting】",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:46:57.584Z"
+  },
+  "Is he a fit for a senior full-stack AI role?": {
+    "answer": "Chiranjeev is a senior full-stack engineer with 7+ years building AI-enabled products. He routinely combines React front-ends with Python/LangChain agents, creates RAG pipelines, human-in-the-loop safeguards and full-stack micro-services (InvoiceChaser, Grabbit LLM search, Miso, DevReferral). His experience spans AI engineering, observability, CI/CD and production-grade deployments, exactly the blend senior full-stack AI roles need.  \n\nSo yes-he appears well-suited for a senior full-stack AI position.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:47:25.214Z"
+  },
+  "What did he build at Grabbit?": {
+    "answer": "At Grabbit, Chiranjeev built an AI-engineered, full-stack conversational product-search system. Shoppers type natural-language requests, an LLM translates them into validated Elasticsearch queries, letting non-technical users perform complex searches that previously required exact keywords or filters. The solution runs on Spring Boot, React Native and AWS and serves a catalogue of over 14 000 users.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:47:52.988Z"
+  },
+  "Where does he work now?": {
+    "answer": "He is a Senior Full-Stack Engineer focused on agentic applications, currently based in Bengaluru, India, and open to remote work.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:48:20.272Z"
+  },
+  "What tech stack does InvoiceChaser use?": {
+    "answer": "InvoiceChaser is built with a modern AI-first stack: LangChain and LangGraph for the agent logic, Groq (Llama 3.3 70B) for LLM inference, FastAPI for the backend API, React 19 for the frontend, an MCP server for invoice data, Tavily for search, and it’s deployed on Vercel.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:48:47.817Z"
+  },
+  "Does he have a cat?": {
+    "answer": "Yes-Chiranjeev lives with Miso, his Ragdoll cat who also serves as the chat assistant on his portfolio site.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:49:15.331Z"
+  },
+  "How does he evaluate his AI agents?": {
+    "answer": "Chiranjeev evaluates his AI agents with a two-part system:\n\n- Step-by-step tracing records every action an InvoiceChaser agent takes, from model calls to approvals and email drafts.  \n- A golden-set evaluation suite runs 18 fixed dispute cases (covering tool choice, approval rules, tone, and an LLM-as-judge rubric) in CI on every prompt or model change. The suite fails the build if tool-choice drops below 90 %, tone falls under 4/5, any approval rule is broken, or a level’s score drops 10 points from baseline.\n\nThis continuous eval caught four real bugs before users saw them.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:49:42.890Z"
+  },
+  "How does InvoiceChaser resume a paused run?": {
+    "answer": "InvoiceChaser pauses a run whenever the Human-In-The-Loop middleware intercepts a draft-tool action. The current state is checkpointed per invoice thread (e.g., `invoice-{id}`). To continue, a client sends a POST request to `/api/invoices/{id}/resume`, which loads the saved checkpoint and picks up the run exactly where it left off. This design lets the run survive restarts and resume cleanly.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:50:10.524Z"
+  },
+  "What happens to Miso if Pinecone goes down?": {
+    "answer": "If Pinecone goes down, Miso falls back to keyword-only search. It can still answer using plain text matches, but meaning-based results and caching won’t work, so answers may be slower or less precise. The system logs the failure and continues without the vector search.",
+    "model": "openai/gpt-oss-120b",
+    "cacheSkip": null,
+    "createdAt": "2026-12-06T17:50:38.182Z"
+  }
+}
