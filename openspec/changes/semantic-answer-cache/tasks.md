@@ -23,7 +23,7 @@
 
 ## 3. Gate (all must pass before the PR)
 
-- [ ] 3.1 (passed once at 184/184 before the verifier hardening; rerun required) `npm run eval:chat` with `GROQ_API_KEY` and `PINECONE_API_KEY` loaded: every section runs (none skipped) and all checks pass.
+- [x] 3.1 `npm run eval:chat` with `GROQ_API_KEY` and `PINECONE_API_KEY` loaded: all 190 checks pass, every live section ran, and the live cache check served a paraphrase at 0.77 with no agent call (2026-12-07).
 - [x] 3.2 `npm run calibrate:cache` with the hardened prompt: at 0.75, 0 of 1,349 "different" pairs were served, with 0 unresolved verifier calls and recall 17/26 (`evidence/calibration.md`, `calibration-notes.md`).
 - [x] 3.3 `npx tsc --noEmit` and `npm run build` succeed (the build ran the full prebuild chain; `prepare:qcache` correctly reported "off" outside Netlify).
 - [x] 3.4 `prepare:qcache` against a scratch namespace (stamp and seeding), then delete it.
