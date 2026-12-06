@@ -1,6 +1,6 @@
 /**
  * Every number the Miso write-up's widgets show, in one place, copied from the change's measurement log
- * (openspec/changes/miso-chat-blog-post/measurements.md; semantic cache: openspec/changes/semantic-answer-cache/evidence). The post quotes the same values, so the
+ * (openspec/changes/miso-chat-blog-post/measurements.md; semantic cache: openspec/changes/archive/2026-12-07-semantic-answer-cache/evidence). The post quotes the same values, so the
  * prose and the diagrams can't disagree. Update both together and bump `asOf`.
  */
 export const FIGURES = {

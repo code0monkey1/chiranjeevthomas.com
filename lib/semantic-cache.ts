@@ -23,7 +23,7 @@ export const QCACHE_DIMENSION = 1024;
  * verifier runs; the verifier and the entity guard decide what is served. 0.75 is the lowest threshold that
  * served none of 1,349 "different" question pairs in calibration with the current verifier prompt (17 of 26
  * paraphrases served; without the verifier it would have served 4 wrong answers). See
- * scripts/calibrate-semantic-cache.ts and openspec/changes/semantic-answer-cache/evidence.
+ * scripts/calibrate-semantic-cache.ts and openspec/changes/archive/2026-12-07-semantic-answer-cache/evidence.
  */
 export const SEMANTIC_MIN_SCORE = () => Number(process.env.MISO_SEMANTIC_MIN_SCORE || 0.75);
 /** The whole lookup (exact read, embed, search, verify) must finish within this, or the question is answered live. */

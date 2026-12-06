@@ -38,5 +38,5 @@
 ## 5. Case study (after production is verified)
 
 - [x] 5.1 Rewrite the cache sections of `content/projects/miso-chat.md`: the Blobs store becomes the verified semantic cache, the "Five ways" table row and the "1,000x" list change, and the article explains the verifier, the entity guard and the calibration, with measured numbers. Update the `cache-paths` widget and the "Cache check" step in `components/widgets/MisoWidgets.tsx`, and the evals' `POST_FIGURES`.
-- [ ] 5.2 Evals green, second PR, merge, production deploy; Miso answers "How does Miso cache answers?" from the new text.
-- [ ] 5.3 Sync the delta into `openspec/specs/chat-answer-cache/spec.md` and archive the change.
+- [x] 5.2 (PR #9; on its deploy preview, Miso answered "How does Miso know a reworded question is the same as a cached one?" from the new section and cited it) Evals green, second PR, merge, production deploy; Miso answers "How does Miso cache answers?" from the new text.
+- [x] 5.3 Sync the delta into `openspec/specs/chat-answer-cache/spec.md` and archive the change.
