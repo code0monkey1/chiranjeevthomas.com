@@ -10,7 +10,7 @@
 
 - [x] 1.1 `evals/semantic-pairs.json`: 12 originals, about 70 labelled probes weighted to near misses (entity swap, other aspect, other time or role, broader or narrower, cat vs agent, "resume").
 - [x] 1.2 `scripts/calibrate-semantic-cache.ts` (`npm run calibrate:cache`): live answers stored in `evals/calibration-answers.json`; real embeddings, guard and verifier; every probe against every original; threshold sweep. Verify: the script runs end to end.
-- [x] 1.3 Choose `MISO_SEMANTIC_MIN_SCORE` with 0 "different" pairs served, and record it in `design.md` and `lib/semantic-cache.ts`. Verify: `evidence/calibration.md`.
+- [x] 1.3 (0.75 after hardening) Choose `MISO_SEMANTIC_MIN_SCORE` with 0 "different" pairs served, and record it in `design.md` and `lib/semantic-cache.ts`. Verify: `evidence/calibration.md`.
 
 ## 2. Implement (evals first)
 
@@ -24,7 +24,7 @@
 ## 3. Gate (all must pass before the PR)
 
 - [ ] 3.1 (passed once at 184/184 before the verifier hardening; rerun required) `npm run eval:chat` with `GROQ_API_KEY` and `PINECONE_API_KEY` loaded: every section runs (none skipped) and all checks pass.
-- [ ] 3.2 `npm run calibrate:cache`: 0 "different" pairs served at the chosen threshold, with 0 unresolved verifier calls. Original prompt: 0.70 gave 0/956, recall 18/25. Hardened prompt and the asker-detail pairs: pending (Groq refused this network).
+- [x] 3.2 `npm run calibrate:cache` with the hardened prompt: at 0.75, 0 of 1,349 "different" pairs were served, with 0 unresolved verifier calls and recall 17/26 (`evidence/calibration.md`, `calibration-notes.md`).
 - [x] 3.3 `npx tsc --noEmit` and `npm run build` succeed (the build ran the full prebuild chain; `prepare:qcache` correctly reported "off" outside Netlify).
 - [x] 3.4 `prepare:qcache` against a scratch namespace (stamp and seeding), then delete it.
 

@@ -35,7 +35,7 @@ const CASES: Array<[string, string[]]> = [
   ["Does he know LangGraph?", ["/#skills", "/projects/invoicechaser"]],
 ];
 // A cached question and a paraphrase the calibration verified (evals/semantic-pairs.json), for the live cache check.
-const LIVE_CACHE_PAIR = ["How does InvoiceChaser keep a human in the loop?", "Does InvoiceChaser need human approval before sending emails?"] as const;
+const LIVE_CACHE_PAIR = ["How does InvoiceChaser keep a human in the loop?", "How does InvoiceChaser make sure a person approves each email?"] as const;
 // Paraphrases with almost no word overlap: keyword search misses these, embeddings must find them.
 const SEMANTIC_CASES: Array<[string, string[]]> = [
   ["How does he keep tabs on what an AI is doing behind the scenes?", ["/projects/agent-observability"]],
@@ -384,6 +384,14 @@ check(/precomputed 2026-11-22/.test(cachedTrace({ result: good, model: MODEL, cr
   const ex = cachedTrace({ result: withQuery, model: MODEL, createdAt: at }, "exact");
   check(sem[2].label === 'search_portfolio("…", project: invoicechaser)' && !JSON.stringify(sem).includes("Stripe") && /queries are hidden/.test(sem[1].detail), "semantic hit: the original run's search queries are hidden, the rest of the step stays");
   check(ex[2].label.includes("Stripe senior AI role fit"), "exact hit: the same visitor's question, so the queries stay");
+  // The label embeds the model's query as written, quotes included: redaction must not stop at an inner quote.
+  const tricky = (label: string) => cachedTrace({ result: { ...good, trace: [{ kind: "tool" as const, label, detail: "" }] }, model: MODEL, createdAt: at }, "semantic", { score: 0.8 })[2].label;
+  check(
+    tricky('search_portfolio("role at "Stripe" for Priya")') === 'search_portfolio("…")'
+      && tricky('search_portfolio("Stripe", project: abc", project: invoicechaser)') === 'search_portfolio("…", project: invoicechaser)'
+      && tricky('search_portfolio("Stripe", project: fake")') === 'search_portfolio("…")',
+    "a query with quotes inside, or a fake project inside the query, is still hidden whole",
+  );
 }
 
 console.log("\nAnswer cache: what is stored");

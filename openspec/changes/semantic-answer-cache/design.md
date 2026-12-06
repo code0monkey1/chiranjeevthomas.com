@@ -128,10 +128,11 @@ miss → semantic stage, within one time limit for the whole lookup (MISO_SEMANT
 
 The rule: **no "different" pair is served at the chosen threshold**. Recall on paraphrases is reported, not optimised.
 
-**Result (2026-12-06): `MISO_SEMANTIC_MIN_SCORE` = 0.70.** It is the lowest threshold that serves 0 of 956 "different" pairs, with 18/25 paraphrases served and about 2% of pairs reaching the verifier.
+**Result (2026-12-07, hardened verifier prompt): `MISO_SEMANTIC_MIN_SCORE` = 0.75.** It is the lowest threshold that serves 0 of 1,349 "different" pairs, with 0 unresolved verifier calls and 17 of 26 paraphrases served. Under 2% of pairs reach the verifier.
 
-- Without the verifier, 0.70 would serve 2 wrong answers: "Where did he work before his current job?" vs "now" (0.779), and "cost to run" vs "tech stack" (0.732).
-- The verifier's 9 "yes" answers on "different" pairs all scored below 0.66, and most turn out to be answers that do contain what was asked.
+- Without the verifier, 0.75 would serve 4 wrong answers.
+- At 0.70, one pair labelled "different" would be served: the Priya pair (0.715). Its stored answer turned out to carry no details about Priya or Google, but the label was not changed after the run.
+- With the original prompt, 0.70 met the gate (`evidence/calibration-v1-original-prompt.md`).
 
 Details: `evidence/calibration.md`, `evidence/calibration-notes.md`.
 

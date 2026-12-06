@@ -20,12 +20,12 @@ export const QCACHE_INDEX = process.env.PINECONE_QCACHE_INDEX || "miso-qcache";
 export const QCACHE_DIMENSION = 1024;
 /**
  * Below this similarity a cached question is not even shown to the verifier. It only limits how often the
- * verifier runs; the verifier and the entity guard decide what is served. 0.70 is the lowest threshold that
- * served none of 956 "different" question pairs in calibration (18 of 25 paraphrases served; without the
- * verifier it would have served 2 wrong answers). See scripts/calibrate-semantic-cache.ts and
- * openspec/changes/semantic-answer-cache/evidence.
+ * verifier runs; the verifier and the entity guard decide what is served. 0.75 is the lowest threshold that
+ * served none of 1,349 "different" question pairs in calibration with the current verifier prompt (17 of 26
+ * paraphrases served; without the verifier it would have served 4 wrong answers). See
+ * scripts/calibrate-semantic-cache.ts and openspec/changes/semantic-answer-cache/evidence.
  */
-export const SEMANTIC_MIN_SCORE = () => Number(process.env.MISO_SEMANTIC_MIN_SCORE || 0.7);
+export const SEMANTIC_MIN_SCORE = () => Number(process.env.MISO_SEMANTIC_MIN_SCORE || 0.75);
 /** The whole lookup (exact read, embed, search, verify) must finish within this, or the question is answered live. */
 export const SEMANTIC_TIMEOUT_MS = () => Number(process.env.MISO_SEMANTIC_TIMEOUT_MS || 3000);
 /** `MISO_SEMANTIC_CACHE=off` turns off matching by meaning; same-wording hits keep working. */

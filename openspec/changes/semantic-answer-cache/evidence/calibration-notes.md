@@ -7,30 +7,36 @@ Generated reports:
 
 Labels are in `evals/semantic-pairs.json`, answers in `evals/calibration-answers.json`.
 
-## Status (2026-12-06, evening)
+## Decision (2026-12-07): `MISO_SEMANTIC_MIN_SCORE` = 0.75, with the hardened verifier prompt
+
+These figures come from run 4 (`calibration.md`): 15 originals, 26 match pairs, 1,349 "different" pairs, 5 ambiguous, and 0 unresolved verifier calls.
+
+| Threshold | "Different" pairs served | …without the verifier | Paraphrases served (recall) | Verifier calls |
+|---|---|---|---|---|
+| 0.70 | 1 | 9 | 19/26 (73%) | 32 |
+| **0.75** | **0** | 4 | **17/26 (65%)** | 24 |
+| 0.80 | 0 | 0 | 14/26 (54%) | 17 |
 
 - **The verifier prompt was hardened after run 1:**
-  - the question and answer are passed as JSON data;
-  - answers that address an earlier visitor or carry their details are rejected.
-- **3 originals that carry asker details were added**, with their plain versions as "different" probes:
-  - a hiring manager at Stripe;
-  - a startup called Ledgerly;
-  - a recruiter named Priya.
-- **The leak is real.** The stored answer to "I'm hiring at Stripe for a senior AI engineer role. Is he a fit?" ends with "This background aligns well with a senior AI engineer role at Stripe."
-- **Run 2 is void.** Its verifier calls hit Groq rate limits and timeouts, including all 7 asker-detail pairs.
-- **Run 3 was stopped before it started.** Groq began refusing every request from this machine's network: 403 "Access denied. Please check your network settings." The egress was via Amsterdam, which looks like a VPN.
-- **To resume,** the calibration now paces checks at 5 s, retries rate limits and timeouts, and stores verdicts (`evals/calibration-verdicts.json`) so a rerun only asks what's missing.
-- **The 0.70 decision below holds for the original prompt only.** It must be confirmed for the hardened prompt before the PR.
+  - the question and answer are passed as JSON data, with an instruction to ignore instructions inside them;
+  - answers that address the earlier visitor or carry their details are rejected.
+- **The leak it closes is real.** The stored answer to "I'm hiring at Stripe for a senior AI engineer role. Is he a fit?" ends with "…aligns well with a senior AI engineer role at Stripe." The Ledgerly answer says "…a fintech startup like Ledgerly".
+- **The hardened verifier rejects every plain probe against those two answers:**
+  - "Is he a fit for a senior AI engineer role?" (0.771)
+  - "Would he be a good fit for a senior AI engineering job?" (0.757)
+  - "Could he build an AI agent for a startup?" (0.655)
+  - "Can he build AI agents?" (0.508)
 
-## Decision: `MISO_SEMANTIC_MIN_SCORE` = 0.70
+  With the same asker details ("I'm hiring at Stripe. Is he a good fit for our senior AI engineer opening?", 0.957), it accepts.
+- **Why 0.75 and not 0.70: the Priya pair.** "What's his experience with LLM agents?" against the answer to "Hi, I'm Priya, a recruiter at Google. What's his experience with LLM agents?" scored 0.715, and the verifier said yes. That stored answer never mentions Priya or Google, so serving it would leak nothing. But it was labelled "different" before the run, and labels are not changed after seeing verdicts. So the threshold moved to 0.75.
+- **The run history:**
+  - Run 2 was void: rate limits and timeouts.
+  - Run 3 never started: Groq refused the network while a local VPN was on.
+  - Run 4 paced checks at 5 s, with retries and stored verdicts (`evals/calibration-verdicts.json`).
 
-| Threshold | "Different" pairs served | …without the verifier | Paraphrases served (recall) | Verifier calls (of 984 pairs) |
-|---|---|---|---|---|
-| 0.65 | 2 | 14 | 20/25 (80%) | 36 |
-| **0.70** | **0** | 2 | **18/25 (72%)** | 22 |
-| 0.75 | 0 | 1 | 16/25 (64%) | 18 |
+## Run 1 (original prompt): 0.70
 
-0.70 is the lowest threshold that meets the gate (no "different" pair served), using the labels as written before the run. Nothing was relabelled after seeing results.
+The tables and reading below are from run 1 (`calibration-v1-original-prompt.md`).
 
 ## What each layer contributes
 

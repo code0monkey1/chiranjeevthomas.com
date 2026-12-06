@@ -61,7 +61,13 @@ export function cachedTrace(cached: CachedAnswer, how: "build" | "exact" | "sema
           };
   // A semantic hit replays another visitor's run: the search queries the model wrote for their question could
   // carry their details, so they are hidden. Everything else in the step stays.
-  const hideQuery = (label: string) => (how === "semantic" ? label.replace(/^search_portfolio\("[^"]*"/, 'search_portfolio("…"') : label);
+  // The label embeds the query as written (quotes included), so it is rebuilt from its structure, never edited:
+  // only a trailing `, project: <slug>` (added by the agent after the query) survives.
+  const hideQuery = (label: string) => {
+    if (how !== "semantic" || !label.startsWith("search_portfolio(")) return label;
+    const project = /, project: ([a-z0-9-]+)\)$/.exec(label)?.[1];
+    return `search_portfolio("…"${project ? `, project: ${project}` : ""})`;
+  };
   return [
     hit,
     { kind: "think", label: "Original run", detail: how === "semantic" ? "the steps below are from that run; its search queries are hidden, as they were written for another visitor's question" : "the steps below are from that run" },
