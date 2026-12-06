@@ -52,7 +52,7 @@
 ```
 embed(q) ─────────────┐ (parallel)
 get(q/<hash>) ── hit ─┴→ exact hit (+ upgrade if a due fallback entry)
-miss → semantic stage, one time limit (MISO_SEMANTIC_TIMEOUT_MS, 3 s):
+miss → semantic stage, within one time limit for the whole lookup (MISO_SEMANTIC_TIMEOUT_MS, 3 s from the start):
   semantic off / no Groq key / visitor at limit  → miss
   similar(vec, top 3) → keep score ≥ MISO_SEMANTIC_MIN_SCORE
   first candidate with the same entity slugs       (else: entity-mismatch)
@@ -75,6 +75,20 @@ miss → semantic stage, one time limit (MISO_SEMANTIC_TIMEOUT_MS, 3 s):
   - Timeout (2 s), non-200, or an unreadable reply all count as **no**.
   - Default model `qwen/qwen3.8-27b`: fastest measured, and its own rate limits, so checks never use the agent's quota.
 - **Threshold:** chosen by calibration (Decision 7). It only decides how often the verifier is asked.
+
+### 3b. One visitor's answer is never another visitor's context
+
+- **The new exposure.** An exact hit only gives B the answer to the very question B typed. A semantic hit gives B the answer written for A's *different* question.
+  - If A wrote "I'm hiring at Stripe for a senior AI role. Is he a fit?", the answer may say "for your role at Stripe…", and the run's search queries may contain "Stripe".
+  - "Stripe" isn't a portfolio entity, so the entity guard can't catch it.
+- **Three defences:**
+  - **Verifier rule:** say false if the answer addresses the earlier visitor or mentions their details (name, company, team, job opening, project) that the new question doesn't state.
+  - **Redacted replay:** a semantic hit's replayed trace hides the original run's search queries (`search_portfolio("…")`). Exact hits keep them, since it is the same visitor's question.
+  - **Calibration coverage:** originals that carry asker details (a Stripe hiring manager, a startup called Ledgerly, a recruiter named Priya), with their plain versions as "different" probes.
+- **Prompt injection through a cached answer** (flagged by the automated security review): the question and the answer reach the verifier as JSON data, with an instruction to ignore instructions inside them.
+  - The agent's own prompt already treats questions and content as data.
+  - Only grounded, cited answers are cached.
+  - Nothing is written on a semantic hit, so a poisoned verdict can't spread beyond the asker's own question.
 
 ### 4. Quota and abuse
 
@@ -134,7 +148,8 @@ Details: `evidence/calibration.md`, `evidence/calibration-notes.md`.
 - **The verifier says yes to an answer that doesn't fit.** Mitigations: the calibration gate, the entity guard, the score and verifier shown in the trace, and the `MISO_SEMANTIC_CACHE=off` kill switch, which keeps exact hits.
 - **Pinecone is now on the path of every first question:** search, exact reads, writes. If it's down, reads and searches time out (1.5 s each) or fail and the agent answers live. Its answers aren't cached, because meaning search is degraded too, the same rule as before.
 - **Exact-hit latency** moves from Blobs (~60 ms) to a Pinecone fetch from us-east-2 to us-east-1. To be measured on production.
-- **A near miss pays embed, search and maybe verify before the agent starts.** The embed overlaps the exact read; the whole stage is capped, and its time shows in the miss step.
+- **A near miss pays embed, search and maybe verify before the agent starts.** The embed overlaps the exact read. One time limit (3 s) covers the whole lookup from its start, so a slow exact read leaves less time for the rest, and the time shows in the miss step.
+- **Cold instances.** The first call to `miso-qcache` on a new instance pays the host lookup and TLS. From the developer's machine that took past the 1.5 s read and search timeouts, so the question was answered live. To be measured from Netlify on the deploy preview.
 - **Embeddings are derived from questions.** They aren't text, but partial inversion is possible. They live only in a deploy's namespace and are pruned with it; the spec says so explicitly.
 - **Eventual consistency:** a record is searchable about 2 s after the write. A paraphrase asked sooner just misses. The no-downgrade check stays best-effort.
 

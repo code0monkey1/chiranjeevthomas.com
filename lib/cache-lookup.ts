@@ -3,7 +3,7 @@
  *
  *   embed the question ─┐ (in parallel)
  *   read its exact key ─┴─ found → exact hit
- *   else, within one time limit:
+ *   else, within one time limit for the whole lookup:
  *     closest cached questions above SEMANTIC_MIN_SCORE
  *     → the first that names the same portfolio entities (lib/entities.ts)
  *     → the verifier: does that cached answer fully answer this question? (lib/verifier.ts)
@@ -73,8 +73,9 @@ export async function lookup(
     return { hit: { entry: candidate.entry, score: candidate.score }, verdict };
   };
 
+  // One time limit for the whole lookup, counted from its start: a slow exact read leaves less time for the rest.
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<Stage>((res) => { timer = setTimeout(() => res({ reason: "timeout" }), SEMANTIC_TIMEOUT_MS()); });
+  const timedOut = new Promise<Stage>((res) => { timer = setTimeout(() => res({ reason: "timeout" }), Math.max(0, SEMANTIC_TIMEOUT_MS() - elapsed())); });
   const r = await Promise.race([stage().catch((): Stage => ({ reason: "timeout" })), timedOut]).finally(() => clearTimeout(timer));
   const ms = elapsed();
 

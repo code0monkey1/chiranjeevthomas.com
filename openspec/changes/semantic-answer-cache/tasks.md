@@ -23,9 +23,9 @@
 
 ## 3. Gate (all must pass before the PR)
 
-- [ ] 3.1 `npm run eval:chat` with `GROQ_API_KEY` and `PINECONE_API_KEY` loaded: every section runs (none skipped) and all checks pass.
-- [x] 3.2 `npm run calibrate:cache`: 0 "different" pairs served at the chosen threshold (0.70: 0/956, recall 18/25).
-- [ ] 3.3 `npx tsc --noEmit` and `npm run build` succeed.
+- [ ] 3.1 (passed once at 184/184 before the verifier hardening; rerun required) `npm run eval:chat` with `GROQ_API_KEY` and `PINECONE_API_KEY` loaded: every section runs (none skipped) and all checks pass.
+- [ ] 3.2 `npm run calibrate:cache`: 0 "different" pairs served at the chosen threshold, with 0 unresolved verifier calls. Original prompt: 0.70 gave 0/956, recall 18/25. Hardened prompt and the asker-detail pairs: pending (Groq refused this network).
+- [x] 3.3 `npx tsc --noEmit` and `npm run build` succeed (the build ran the full prebuild chain; `prepare:qcache` correctly reported "off" outside Netlify).
 - [x] 3.4 `prepare:qcache` against a scratch namespace (stamp and seeding), then delete it.
 
 ## 4. Ship

@@ -53,7 +53,7 @@ A cached answer SHALL show a trace step that says the answer came from the cache
 
 #### Scenario: Semantic runtime hit
 - **WHEN** a typed question is answered from the runtime cache by a similar question
-- **THEN** the trace shows a semantic cache-hit step with the similarity, the verifying model and the lookup time, and says a similar question was answered
+- **THEN** the trace shows a semantic cache-hit step with the similarity, the verifying model and the lookup time, says a similar question was answered, and hides the search queries the original run wrote for the earlier visitor's question
 
 #### Scenario: Similar answer rejected
 - **WHEN** a similar cached question was found but its answer was not served
@@ -95,7 +95,7 @@ When a first-turn live answer is not written to the runtime cache, the server SH
 ## ADDED Requirements
 
 ### Requirement: Semantic matches are served only after verification
-A cached answer stored for a different question SHALL be served only when its question's similarity is at least the calibrated threshold, it names exactly the same portfolio entities (projects and companies) as the new question, and a verifier model, given the new question and the cached answer, confirms the answer fully answers the question. Any verifier error, timeout or unreadable reply SHALL count as a rejection.
+A cached answer stored for a different question SHALL be served only when its question's similarity is at least the calibrated threshold, it names exactly the same portfolio entities (projects and companies) as the new question, and a verifier model, given the new question and the cached answer as data, confirms the answer fully answers the question and carries no details about the earlier visitor. Any verifier error, timeout or unreadable reply SHALL count as a rejection.
 
 #### Scenario: Paraphrase verified
 - **WHEN** a first question is a paraphrase of a cached one, names the same entities, and the verifier confirms the cached answer fits
@@ -108,6 +108,10 @@ A cached answer stored for a different question SHALL be served only when its qu
 #### Scenario: Verifier says the answer doesn't fit
 - **WHEN** the verifier finds that a similar question's cached answer doesn't fully answer the new question
 - **THEN** the agent answers live, and that answer is cached under its own question
+
+#### Scenario: Cached answer written for someone else's context
+- **WHEN** a similar question's cached answer addresses the earlier visitor or mentions details about them (their name, company, team, job opening or project) that the new question doesn't state
+- **THEN** it is not served, and the agent answers live
 
 #### Scenario: Verifier unavailable
 - **WHEN** the verifier call fails, is rate-limited or times out

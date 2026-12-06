@@ -26,7 +26,7 @@ export const QCACHE_DIMENSION = 1024;
  * openspec/changes/semantic-answer-cache/evidence.
  */
 export const SEMANTIC_MIN_SCORE = () => Number(process.env.MISO_SEMANTIC_MIN_SCORE || 0.7);
-/** The whole semantic stage (embed, search, verify) must finish within this, or the question is answered live. */
+/** The whole lookup (exact read, embed, search, verify) must finish within this, or the question is answered live. */
 export const SEMANTIC_TIMEOUT_MS = () => Number(process.env.MISO_SEMANTIC_TIMEOUT_MS || 3000);
 /** `MISO_SEMANTIC_CACHE=off` turns off matching by meaning; same-wording hits keep working. */
 export const semanticEnabled = () => process.env.MISO_SEMANTIC_CACHE !== "off";

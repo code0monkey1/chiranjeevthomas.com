@@ -59,9 +59,12 @@ export function cachedTrace(cached: CachedAnswer, how: "build" | "exact" | "sema
             label: `Cache hit · semantic · ${(info.score ?? 0).toFixed(2)} similar · verified${ms}`,
             detail: `a similar question was ${by}; ${info.verifier ?? "the verifier"} checked that this answer fits your question. No search or agent run now`,
           };
+  // A semantic hit replays another visitor's run: the search queries the model wrote for their question could
+  // carry their details, so they are hidden. Everything else in the step stays.
+  const hideQuery = (label: string) => (how === "semantic" ? label.replace(/^search_portfolio\("[^"]*"/, 'search_portfolio("…"') : label);
   return [
     hit,
-    { kind: "think", label: "Original run", detail: "the steps below are from that run" },
-    ...cached.result.trace.map((s): Step => ({ ...s, kind: "step" })),
+    { kind: "think", label: "Original run", detail: how === "semantic" ? "the steps below are from that run; its search queries are hidden, as they were written for another visitor's question" : "the steps below are from that run" },
+    ...cached.result.trace.map((s): Step => ({ ...s, label: hideQuery(s.label), kind: "step" })),
   ];
 }

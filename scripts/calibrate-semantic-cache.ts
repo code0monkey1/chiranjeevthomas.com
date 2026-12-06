@@ -3,7 +3,8 @@
  * `npm run calibrate:cache`; needs GROQ_API_KEY and PINECONE_API_KEY.
  *
  * 1. Gets an answer for every original question from the live agent, stored in evals/calibration-answers.json
- *    so later runs reuse them (pass --refresh to regenerate).
+ *    so later runs reuse them (pass --refresh to regenerate). Verifier verdicts are stored too
+ *    (evals/calibration-verdicts.json, keyed by model, prompt, question and answer).
  * 2. Embeds every question the way the cache does, and scores every probe against every original (a probe
  *    against another original's answer counts as "different").
  * 3. Runs the real entity guard and the real verifier on every pair that could reach it.
@@ -13,6 +14,7 @@
  *   --refresh      regenerate the stored answers
  */
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
@@ -24,10 +26,13 @@ const FLOOR = 0.45;
 const THRESHOLDS = [0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9];
 /** Groq's free tier: 8K tokens a minute per model. An agent answer uses a few thousand; a check about 450. */
 const AGENT_GAP_MS = 25_000;
-const VERIFY_GAP_MS = 3_500;
+const VERIFY_GAP_MS = 5_000;
+/** Verdicts already obtained, keyed by model, prompt, question and answer, so a rerun only asks what changed. */
+const VERDICTS = path.join(process.cwd(), "evals", "calibration-verdicts.json");
 
 type Label = "match" | "different" | "ambiguous";
-type Pairs = { originals: Array<{ q: string; probes: Array<{ q: string; label: Label; why?: string }> }> };
+type Probe = { q: string; label: Label; why?: string; also?: Record<string, { label: Label; why?: string }> };
+type Pairs = { originals: Array<{ q: string; probes: Probe[] }> };
 type Stored = Record<string, { answer: string; model: string | null; cacheSkip: string | null; createdAt: string }>;
 type Row = { original: string; probe: string; label: Label; why?: string; own: boolean; score: number; guard: boolean; verdict?: string; verifyMs?: number };
 
@@ -44,7 +49,7 @@ async function main() {
   const { normalizeQuestion } = await import("../lib/answer-cache");
   const { embedQuestions } = await import("../lib/semantic-cache");
   const { entityTags, sameEntities } = await import("../lib/entities");
-  const { verifyCachedAnswer, VERIFIER_MODEL } = await import("../lib/verifier");
+  const { verifyCachedAnswer, VERIFIER_MODEL, VERIFIER_PROMPT } = await import("../lib/verifier");
 
   const pairs: Pairs = JSON.parse(fs.readFileSync(PAIRS, "utf8"));
   let stored: Stored = {};
@@ -79,23 +84,36 @@ async function main() {
   for (const o of originals) {
     const probes = [
       ...originals.flatMap((x) => x.probes.map((p) => ({ ...p, own: x.q === o.q }))),
-      ...originals.filter((x) => x.q !== o.q).map((x) => ({ q: x.q, label: "different" as Label, why: "another original", own: false })),
+      ...originals.filter((x) => x.q !== o.q).map((x): Probe & { own: boolean } => ({ q: x.q, label: "different", why: "another original", own: false })),
     ];
     for (const p of probes) {
-      const label: Label = p.own ? p.label : "different";
-      rows.push({ original: o.q, probe: p.q, label, why: p.own ? p.why : p.why ?? "another original's answer", own: p.own, score: cos(vectors.get(p.q)!, vectors.get(o.q)!), guard: sameEntities(entityTags(p.q), entityTags(o.q)) });
+      // Against its own original a probe has its label; against another original it is "different", unless the
+      // probe names that original in `also` (a near-paraphrase of another original, labelled by meaning).
+      const also = p.own ? undefined : p.also?.[o.q];
+      const label: Label = p.own ? p.label : also?.label ?? "different";
+      const why = p.own ? p.why : also?.why ?? (p.why === "another original" ? p.why : "another original's answer");
+      rows.push({ original: o.q, probe: p.q, label, why, own: p.own || !!also, score: cos(vectors.get(p.q)!, vectors.get(o.q)!), guard: sameEntities(entityTags(p.q), entityTags(o.q)) });
     }
   }
   const toVerify = rows.filter((r) => r.score >= FLOOR && r.guard);
   console.log(`\n${rows.length} pairs; ${toVerify.length} reach the verifier (similarity ≥ ${FLOOR} and same entities)`);
+  let verdicts: Record<string, { verdict: string; ms: number }> = {};
+  try { verdicts = JSON.parse(fs.readFileSync(VERDICTS, "utf8")); } catch { /* first run */ }
+  const verdictKey = (r: Row) => createHash("sha256").update([VERIFIER_MODEL, VERIFIER_PROMPT, r.probe, stored[r.original].answer].join("\n\u0000")).digest("hex").slice(0, 24);
+  let asked = 0;
   for (const [i, r] of toVerify.entries()) {
-    if (i) await sleep(VERIFY_GAP_MS);
+    const known = verdicts[verdictKey(r)];
+    if (known) { r.verdict = known.verdict; r.verifyMs = known.ms; continue; }
+    if (asked++) await sleep(VERIFY_GAP_MS);
     let v = await verifyCachedAnswer(r.probe, stored[r.original].answer, groqKey);
-    for (let tries = 0; v.outcome === "http-error" && tries < 3; tries++) { await sleep(15_000); v = await verifyCachedAnswer(r.probe, stored[r.original].answer, groqKey); }
+    // Rate limits and timeouts say nothing about the pair: wait and ask again (production treats them as "no").
+    for (let tries = 0; !["yes", "no"].includes(v.outcome) && tries < 4; tries++) { await sleep(20_000); v = await verifyCachedAnswer(r.probe, stored[r.original].answer, groqKey); }
     r.verdict = v.outcome;
     r.verifyMs = v.ms;
-    if ((i + 1) % 10 === 0) console.log(`  verified ${i + 1}/${toVerify.length}`);
+    if (v.outcome === "yes" || v.outcome === "no") { verdicts[verdictKey(r)] = { verdict: v.outcome, ms: v.ms }; fs.writeFileSync(VERDICTS, JSON.stringify(verdicts, null, 1) + "\n"); }
+    if ((i + 1) % 10 === 0) console.log(`  verified ${i + 1}/${toVerify.length} (${asked} asked, the rest known)`);
   }
+  const unresolved = toVerify.filter((r) => r.verdict !== "yes" && r.verdict !== "no");
 
   // 4. The sweep.
   const served = (r: Row, t: number) => r.score >= t && r.guard && r.verdict === "yes";
@@ -117,6 +135,7 @@ async function main() {
     const calls = rows.filter((r) => r.score >= t && r.guard).length;
     say(`| ${t.toFixed(2)} | ${fp} | ${fpNoVerifier} | ${tp}/${matches.length} (${Math.round((100 * tp) / matches.length)}%) | ${amb} | ${calls} |`);
   }
+  say(`\nUnresolved verifier calls (rate limit, timeout or error after retries): ${unresolved.length}${unresolved.length ? ` — the sweep counts them as not served, as production does; rerun to resolve them: ${unresolved.map((r) => `${r.score.toFixed(2)} "${r.probe}"`).join("; ")}` : ""}.`);
   const verified = toVerify.filter((r) => r.verifyMs != null).map((r) => r.verifyMs!).sort((a, b) => a - b);
   if (verified.length) say(`\nVerifier latency from this machine: median ${verified[Math.floor(verified.length / 2)]} ms, p90 ${verified[Math.floor(verified.length * 0.9)]} ms (${verified.length} calls).`);
   say("\n## Hand-labelled pairs");
