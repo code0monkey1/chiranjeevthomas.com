@@ -30,8 +30,8 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Open the PR.
-- [ ] 4.2 On the deploy preview: the build log shows the namespace and seeded suggestions; a typed question misses then is stored; a paraphrase is `Cache hit · semantic`; another project misses with the entity reason; the same question is `Cache hit · exact`; the function logs have outcome lines without question text.
+- [x] 4.1 Open the PR (#8).
+- [x] 4.2 (see `evidence/live-check.md`) On the deploy preview: the build log shows the namespace and seeded suggestions; a typed question misses then is stored; a paraphrase is `Cache hit · semantic`; another project misses with the entity reason; the same question is `Cache hit · exact`; the function logs have outcome lines without question text.
 - [ ] 4.3 Merge to main; confirm the Netlify production deploy of the merge commit is published.
 - [ ] 4.4 Repeat 4.2 on production; record the latencies (exact hit, semantic hit, miss overhead) in `evidence/live-check.md`.
 
