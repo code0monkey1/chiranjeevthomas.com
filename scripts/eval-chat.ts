@@ -871,10 +871,11 @@ if (process.env.GROQ_API_KEY) {
   const misoScoped = miso.trace.some((t) => t.kind === "tool" && /project: (?!miso-chat\b)/.test(t.label));
   check(!misoScoped && miso.sources.some((x) => x.href === MISO_PAGE), `"What happens to Miso if Pinecone goes down?" is never scoped to another project and cites the case study [${miso.sources.map((x) => x.href).join(", ")}]`);
   const fast = await say("How fast is a cached answer?", []);
-  // Every duration Miso states must be one the case study states (lookup ~60/72 ms, 0.4 s, under 0.1 s, the 1.5 s
-  // timeout, ~2 s live answers, up to ~5 s with a cold start, 6.5 s cold start, 30 s 504s, 15–100 ms misses).
+  // Every duration Miso states must be one the case study states (exact lookups 52–73 ms and the old 60/72 ms,
+  // reworded 0.4–0.7 s with a 130–270 ms check, under 0.1 s bubbles, the 1.5 s / 3 s timeouts, ~2 s live answers,
+  // up to ~5 s with a cold start, 6.5 s cold start, 30 s 504s, 0.1–0.5 s miss lookups).
   const numbers = (fast.answer.match(/\d+(\.\d+)?\s?-?\s?(ms|milliseconds?|s|seconds?)\b/gi) ?? []).map((n) => n.replace(/\s|-/g, "").replace(/milliseconds?/i, "ms").replace(/seconds?/i, "s"));
-  const POST_FIGURES = new Set(["60ms", "72ms", "0.4s", "0.1s", "1.5s", "2s", "2.0s", "5s", "6.5s", "30s", "15ms", "100ms", "1.6s", "1.8s"]);
+  const POST_FIGURES = new Set(["60ms", "72ms", "52ms", "73ms", "130ms", "270ms", "0.4s", "0.5s", "0.7s", "0.1s", "1.5s", "3s", "2s", "2.0s", "5s", "6.5s", "30s", "1.6s", "1.8s"]);
   check(fast.sources.some((x) => x.href === MISO_PAGE) && numbers.every((n) => POST_FIGURES.has(n)), `"How fast is a cached answer?" uses only the case study's figures [${numbers.join(", ")}]`);
   // An uncovered personal fact must be declined, never invented (one live run once claimed a "favourite pizza").
   const pizza = await say("What's his favourite pizza?", []);

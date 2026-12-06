@@ -32,11 +32,11 @@
 
 - [x] 4.1 Open the PR (#8).
 - [x] 4.2 (see `evidence/live-check.md`) On the deploy preview: the build log shows the namespace and seeded suggestions; a typed question misses then is stored; a paraphrase is `Cache hit · semantic`; another project misses with the entity reason; the same question is `Cache hit · exact`; the function logs have outcome lines without question text.
-- [ ] 4.3 Merge to main; confirm the Netlify production deploy of the merge commit is published.
-- [ ] 4.4 Repeat 4.2 on production; record the latencies (exact hit, semantic hit, miss overhead) in `evidence/live-check.md`.
+- [x] 4.3 (PR #8 squash-merged as 0482396; production deploy 6b15df52… published) Merge to main; confirm the Netlify production deploy of the merge commit is published.
+- [x] 4.4 (see `evidence/live-check.md`) Repeat 4.2 on production; record the latencies (exact hit, semantic hit, miss overhead) in `evidence/live-check.md`.
 
 ## 5. Case study (after production is verified)
 
-- [ ] 5.1 Rewrite the cache sections of `content/projects/miso-chat.md`: the Blobs store becomes the verified semantic cache, the "Five ways" table row and the "1,000x" list change, and the article explains the verifier, the entity guard and the calibration, with measured numbers. Update the `cache-paths` widget and the "Cache check" step in `components/widgets/MisoWidgets.tsx`, and the evals' `POST_FIGURES`.
-- [ ] 5.2 Evals green, second PR, merge, production deploy; Miso answers "How does Miso cache answers?" from the new text.
-- [ ] 5.3 Sync the delta into `openspec/specs/chat-answer-cache/spec.md` and archive the change.
+- [x] 5.1 Rewrite the cache sections of `content/projects/miso-chat.md`: the Blobs store becomes the verified semantic cache, the "Five ways" table row and the "1,000x" list change, and the article explains the verifier, the entity guard and the calibration, with measured numbers. Update the `cache-paths` widget and the "Cache check" step in `components/widgets/MisoWidgets.tsx`, and the evals' `POST_FIGURES`.
+- [x] 5.2 (PR #9; on its deploy preview, Miso answered "How does Miso know a reworded question is the same as a cached one?" from the new section and cited it) Evals green, second PR, merge, production deploy; Miso answers "How does Miso cache answers?" from the new text.
+- [x] 5.3 Sync the delta into `openspec/specs/chat-answer-cache/spec.md` and archive the change.

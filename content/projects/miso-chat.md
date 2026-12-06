@@ -1,14 +1,14 @@
 ---
 title: Miso — the agent on this site
 headline: A free-tier RAG agent that answers in two seconds, cites every claim and never serves a stale answer
-summary: Miso is the chat on this site. It searches by meaning and by keyword, answers only from what it found, shows its work in a live trace, and caches answers per deploy so a repeated question costs no LLM call.
-description: How I built Miso, the tool-calling RAG agent on this site. It covers hybrid search with rank fusion, grounded citations, chunking, a per-deploy answer cache, per-version vector namespaces, evals, the failure modes, and the decisions I measured along the way.
+summary: Miso is the chat on this site. It searches by meaning and by keyword, answers only from what it found, shows its work in a live trace, and caches answers per deploy, so a repeated or reworded question skips the agent.
+description: How I built Miso, the tool-calling RAG agent on this site. It covers hybrid search with rank fusion, grounded citations, chunking, a verified semantic answer cache, per-version vector namespaces, evals, the failure modes, and the decisions I measured along the way.
 status: Live
 date: 2026-10-21
 order: 4
 types: [ai-engineering]
 tags: [agents, rag, llm, observability]
-stack: [Next.js 15, Groq · gpt-oss-120b, Pinecone integrated inference, BM25, Netlify Blobs, Netlify]
+stack: [Next.js 15, Groq · gpt-oss-120b, Pinecone integrated inference, BM25, semantic cache, Netlify]
 links:
   demo: https://www.chiranjeevthomas.com/#ask-miso
   github: https://github.com/code0monkey1/chiranjeevthomas.com
@@ -17,7 +17,7 @@ links:
 Miso is the chat on this site: a tool-calling RAG agent that answers questions about my work and cites where each answer came from. This page covers how I built it, and the unglamorous part of running it: what each answer costs, how I cached answers without ever serving a stale one, and a deploy bug that caching made impossible to ignore.
 
 - **Suggestion bubbles answer in under 0.1 s instead of about 2 s.** Their answers are computed when the site is built and shipped in the page, so a click makes no request.
-- **A repeated first question costs no LLM call.** It comes from a cache that belongs to the deploy, so it can never outlive the content and code that produced it.
+- **A repeated or reworded first question skips the agent.** Same wording is matched exactly; different wording is matched by meaning and served only after a small model confirms the cached answer fits. The cache belongs to the deploy, so it can never outlive the content and code that produced it.
 - **The chat's vectors belong to the deploy too.** A build in progress, a failed build or a rollback no longer leaves Miso searching content the pages don't show.
 
 ## What Miso is
@@ -138,12 +138,28 @@ A cache for Miso can't key on the question alone. Three things make it harder th
 | Option | Where it lives | Why I took it or left it |
 |---|---|---|
 | In-memory map in the function | one server instance | Serverless instances recycle often, so hits would be rare. Left it. |
-| Netlify Blobs store | shared by every instance | Survives cold starts and is shared. **Took it**, for typed first questions. |
+| Netlify Blobs store | shared by every instance | Survives cold starts and is shared. **Took it first**, for typed first questions, then replaced it with the semantic cache below. |
 | Precompute at build time | in the page itself | The bubbles are known in advance, so their answers can ship with the page. **Took it.** |
 | CDN cache on a GET endpoint | Netlify's edge | Doesn't fit a streamed POST, and the two options above already cover it. Left it. |
-| Semantic cache (match similar questions) | the vector index | Highest hit rate, but "resume" the document and "resume" a paused agent run look alike to an embedding. A confident wrong answer is the worst outcome for a portfolio. Left it. |
+| Semantic cache (match similar questions) | a Pinecone index | Highest hit rate, but "resume" the document and "resume" a paused agent run look alike to an embedding, and a confident wrong answer is the worst outcome for a portfolio. Left it at first. **Took it in December 2026**, once a verifier and an entity guard could stop the wrong matches (see below). |
 
-Precomputing the bubbles handles most of the traffic on its own. The Blobs store catches people who type the same first question.
+Precomputing the bubbles handles most of the traffic on its own. The semantic cache catches people who type a first question someone already asked, in their own words.
+
+## Matching reworded questions without serving a wrong answer
+
+The exact-match cache had an obvious gap: "how is caching done in miso" missed even when "How does Miso cache answers?" was already cached, and paid for a full agent run. Matching by meaning closes the gap, but an embedding only says two questions are on the same topic, not that one answer fits both. So a cached answer for a different question has to pass three checks before Miso serves it:
+
+- **Similar enough.** The new question's embedding must be at least 0.75 similar to the cached question's. This only decides how often the verifier is asked.
+- **Same projects and companies.** Both questions must name exactly the same ones. "How does DevReferral keep a human in the loop?" never reaches InvoiceChaser's answer, however close the wording.
+- **A verifier says yes.** A small, fast model (Qwen3 on Groq, about 130 to 270 ms per check, on its own rate limits) reads the new question and the cached answer and replies yes or no: does this answer fully answer this question? A timeout or an error counts as no, so a failed check only means a live answer.
+
+The verifier is what makes the threshold safe. "Where did he work before his current job?" is 0.78 similar to "Where does he work now?", and "How much does InvoiceChaser cost to run?" is 0.73 similar to "What tech stack does InvoiceChaser use?". The verifier rejects both.
+
+I picked the threshold on labelled question pairs rather than by feel: 15 cached questions, about 75 hand-written probes (paraphrases, and near misses such as another project, another aspect, another time, or "resume" the document vs a paused run), and every probe checked against every other cached answer. At 0.75, none of the 1,349 pairs labelled "different" was served, 17 of 26 paraphrases were, and under 2% of pairs needed a verifier call. Without the verifier, the same threshold would have served 4 wrong answers.
+
+Building it surfaced a risk the exact cache never had. An exact hit only gives you the answer to the question you typed. A semantic hit gives you an answer written for someone else's question. When I cached "I'm hiring at Stripe for a senior AI engineer role. Is he a fit?", the stored answer ended with "aligns well with a senior AI engineer role at Stripe". A later visitor asking "Is he a fit for a senior AI engineer role?" could have seen another visitor's employer. So the verifier also rejects answers that address the earlier visitor or mention their details, and a reused answer's trace hides the search queries written for the earlier question. Both texts reach the verifier as data, with an instruction to ignore any instructions inside them.
+
+A reworded question served from the cache is never written back under its own wording, so one approximation can't stack on another.
 
 ## How Miso's cache works in production
 
@@ -151,25 +167,25 @@ Pick a kind of question to see which layers it touches and what it costs:
 
 <!-- widget:cache-paths -->
 
-Two details matter in production. The cache write runs after the response has finished, so saving an answer never delays it. And every cache read and write has a short timeout: if the store is slow or down, Miso answers live as before.
+Two details matter in production. The cache write runs after the response has finished, so saving an answer never delays it. And every cache step has a short timeout, with one limit of 3 seconds over the whole lookup: if the cache is slow or down, Miso answers live as before.
 
-That timeout exists because of a real failure. On my first deploy preview, typed first questions hung for 30 seconds and returned 504s, while follow-ups (which skip the cache) worked. I switched the store to the same fetch and region settings Netlify's own Next.js adapter uses for its Blobs, and added the timeouts so a hanging cache can only ever cost 1.5 seconds. On production, a cache hit is found in about 60 ms (median of five).
+That timeout exists because of a real failure. On my first deploy preview, typed first questions hung for 30 seconds and returned 504s, while follow-ups (which skip the cache) worked. I switched the store to the same fetch and region settings Netlify's own Next.js adapter uses for its Blobs, and added the timeouts so a hanging cache could only ever cost 1.5 seconds. On production, a Blobs cache hit was found in about 60 ms (median of five). Its replacement in Pinecone finds the same question in 52 to 73 ms, and a reworded one, including the verifier's check, in about 0.4 to 0.7 seconds.
 
 Caching also froze a bug that had always been there. The first production build precomputed a bubble answer that showed raw citation markers like `[job‑grabbit]`: the model had written the ids with non-breaking hyphens, which the citation parser didn't recognise. Before caching, that answer would have been one visitor's bad luck. Precomputed, every visitor saw it. The parser now normalises Unicode hyphens, and an answer that still shows citation markers is never cached.
 
-<figure class="diagram"><img src="/media/miso-cache-hit-trace.jpg" alt="Miso's chat on production answering a repeated question from the cache: the agent trace shows 'Cache hit · runtime · 72ms', the original run below it, and 'done in 0.4s'." loading="lazy"><figcaption>A repeated question on production: found in the cache in 72 ms, answered in 0.4 s.</figcaption></figure>
+<figure class="diagram"><img src="/media/miso-cache-hit-trace.jpg" alt="Miso's chat on production answering a repeated question from the cache: the agent trace shows 'Cache hit · runtime · 72ms', the original run below it, and 'done in 0.4s'." loading="lazy"><figcaption>A repeated question on production, before the semantic cache: found in the cache in 72 ms, answered in 0.4 s.</figcaption></figure>
 
 ## Fallback answers: cache now, upgrade later
 
 At first, Miso cached only answers from the main model. On Groq's free tier that turned out to be too strict: a busy minute sends a run to the smaller fallback model, so the same first question kept missing the cache exactly when the main model was busiest, which is when a cache matters most.
 
-Now a grounded, cited fallback-model answer is cached too. A hit on one is served at once, and if it is older than 60 seconds, one silent run on the main model replaces it when that run is itself cacheable. A failed attempt keeps the entry and waits 10 minutes before trying again. A main-model entry is never replaced by a fallback answer. Upgrade runs have their own budget of 50 a day per function instance, so free cache hits can never use up visitors' quota. The build does the same for the bubbles: it prefers the main model, retries once after 20 seconds, and keeps a grounded fallback answer rather than dropping the bubble to live. Every skipped cache write logs one line with the reason, so a future "always misses" report can be diagnosed from the function logs.
+Now a grounded, cited fallback-model answer is cached too. A hit on one is served at once, and if it is older than 60 seconds, one silent run on the main model replaces it when that run is itself cacheable. A failed attempt keeps the entry and waits 10 minutes before trying again. A main-model entry is never replaced by a fallback answer, and only exact hits trigger an upgrade, since a reworded question isn't the one the entry was written for. Upgrade runs have their own budget of 50 a day per function instance, so free cache hits can never use up visitors' quota. The build does the same for the bubbles: it prefers the main model, retries once after 20 seconds, and keeps a grounded fallback answer rather than dropping the bubble to live. Every skipped cache write logs one line with the reason, so a future "always misses" report can be diagnosed from the function logs.
 
 ## The cache key decision I reversed
 
 My first design for Miso's answer cache keyed answers on a fingerprint: a hash of the content chunks, the prompt and agent code, and the model. A deploy that changed none of those would keep the cache warm. It sounded efficient, and over the previous month, 5 of the 12 commits to this site touched nothing an answer depends on.
 
-I switched to scoping the cache to the deploy. Every deploy starts with an empty store, and Netlify deletes the store together with the deploy. The reason: everything an answer depends on changes only when I deploy. Content is synced at build time, and even an environment change to the model takes effect only on a new deploy. A fingerprint is only correct if I remember to hash every input. Miss one, and Miso silently serves stale answers. A deploy-scoped store can't be wrong, it isolates previews from production for free, and a rollback brings back that deploy's own answers.
+I switched to scoping the cache to the deploy. Every deploy starts with an empty cache: at first a Blobs store that Netlify deleted with the deploy, now a Pinecone namespace named after the deploy, pruned to the 5 most recent. The reason: everything an answer depends on changes only when I deploy. Content is synced at build time, and even an environment change to the model takes effect only on a new deploy. A fingerprint is only correct if I remember to hash every input. Miss one, and Miso silently serves stale answers. A deploy-scoped store can't be wrong, it isolates previews from production for free, and a rollback brings back that deploy's own answers.
 
 What I gave up: after a styling-only deploy, the first person to ask each typed question pays for one live answer. With the bubbles precomputed on every build anyway, that's cheap.
 
@@ -210,7 +226,9 @@ So each namespace carries two stamps. `syncedAt` only protects a namespace a bui
 | Groq rate limit | Retries on the smaller model (`gpt-oss-20b`), then waits the seconds Groq asks for and retries once. A grounded, cited fallback answer is cached and later replaced in the background by a main-model one. |
 | Groq down, or no key | Retrieval only: quotes the best passages from the same hybrid search. |
 | Pinecone down | Keyword search answers alone. Not cached, because meaning search didn't run. |
-| Answer cache slow or down | Gives up after 1.5 s and answers live. A failed write is logged and ignored. |
+| Answer cache slow or down | Each read or search gives up after 1.5 s, the whole lookup after 3 s, and Miso answers live. A failed write is logged and ignored. |
+| Verifier slow, rate-limited or down | Counts as no: the agent answers live. |
+| A reworded question about another project | The entity guard rejects the match before any model call. |
 | The build can't precompute a bubble | That bubble answers live. The build never fails over it. |
 | A build fails | Nothing live changes and nothing is pruned. |
 | Rollback within the last 5 versions | Its own pages, cached answers and vectors come back together. |
@@ -219,7 +237,7 @@ So each namespace carries two stamps. `syncedAt` only protects a namespace a bui
 | The model formats citations oddly (Unicode hyphens) | Normalised before parsing. An answer still showing markers is never cached. |
 | Off-topic request ("write a letter", "2 + 2") | A short, in-character redirect to questions about my work, never a bare refusal. |
 | Prompt injection in a question or in content | The system prompt treats both as data, not instructions. |
-| Abuse | 30 questions per visitor IP a day and 500 overall by default, using only the IP header Netlify sets, never the client-controlled `X-Forwarded-For`. Counters live in memory per function instance, so this is best effort. A cache hit doesn't count. |
+| Abuse | 30 questions per visitor IP a day and 500 overall by default, using only the IP header Netlify sets, never the client-controlled `X-Forwarded-For`. Counters live in memory per function instance, so this is best effort. A cache hit doesn't count. Verifier checks have their own budget of 200 a day per instance, and a visitor at their limit gets exact hits only. |
 
 ## How I test it: evals on every change
 
@@ -230,7 +248,9 @@ So each namespace carries two stamps. `syncedAt` only protects a namespace a bui
 - **Vector sync** (against an in-memory fake Pinecone): the first sync uploads everything, a re-sync sends nothing, and one edit plus one deletion sends exactly one upsert and one delete.
 - **Fusion:** a chunk found only by meaning still makes the top 4, and a Pinecone error falls back to keywords.
 - **Agent loop** (mocked model): tool calls are traced, fabricated citations are dropped, Markdown is flattened, and a 429 switches to the fallback model.
-- **Live, with keys:** paraphrases that keyword search misses must be found by meaning, the project filter must hold, off-topic questions retrieve nothing, answers must be grounded, a follow-up's "it" must resolve to the earlier project, an uncovered personal fact is declined instead of invented, and questions about how Miso works are searched and cited from this page.
+- **Answer cache** (against an in-memory fake Pinecone, with a mocked model and verifier): a reworded question is answered with no agent call and no search; another project, a verifier "no", a failed or hanging verifier, a spent budget and a visitor at their limit all answer live; nothing stored or logged holds the visitor's question.
+- **Calibration** (`npm run calibrate:cache`): the labelled question pairs above, run through the real embeddings, entity guard and verifier.
+- **Live, with keys:** a reworded question is answered from the real cache without an agent run, paraphrases that keyword search misses must be found by meaning, the project filter must hold, off-topic questions retrieve nothing, answers must be grounded, a follow-up's "it" must resolve to the earlier project, an uncovered personal fact is declined instead of invented, and questions about how Miso works are searched and cited from this page.
 
 ## What it cost and what it bought
 
@@ -240,23 +260,23 @@ Here is what Miso's caching changed, measured before and after:
 |---|---|---|
 | Suggestion bubble | 1.6 to 1.8 s to first words, about 2.0 s total, 2 LLM calls | under 0.1 s, no request |
 | Repeated first question | about 2.0 s, 2 LLM calls, counts against the visitor's daily limit | found in about 60 ms, no LLM call, doesn't count. End to end 0.4 s in a warm browser session, up to about 5 s when a fresh function instance starts |
-| New first question | about 2.0 s | about 2.0 s, plus a cache lookup of 15 to 100 ms |
+| Reworded first question | about 2.0 s, 2 LLM calls | found by meaning and verified in about 0.4 to 0.7 s, one small-model check, no agent run (since December 2026) |
+| New first question | about 2.0 s | about 2.0 s, plus a cache lookup of 0.1 to 0.5 s |
 | Build and deploy time | 65 s | 88 s: the 23 s buys precomputed bubbles |
 | Deploy with unchanged content | vectors re-checked in place | same namespace, 0 chunks embedded |
 | Deploy with changed content | only changed chunks embedded, into the live namespace | the whole corpus (about 12K tokens now) into a new namespace, live untouched until publish |
 
-All figures are as of November 2026, measured on this site's production deploys before and after the change.
+Figures are as of November 2026, and December 2026 for the semantic cache, measured on this site's production deploys before and after each change.
 
 ## What I'd do at 1,000x the traffic
 
 None of this is shipped. It's where I'd take Miso if it had to serve a lot more people:
 
-- **A semantic cache with a verifier.** Match near-duplicate questions by embedding, but have a cheap model confirm the cached answer actually answers the new question before serving it.
-- **A shared cache with an explicit TTL,** such as Redis, keyed by deploy, so cache warmth doesn't depend on one store per deploy.
+- **A cache that stays warm across deploys** that don't change answers, keyed by a fingerprint of everything an answer depends on, now that the semantic cache makes each warm entry worth more.
 - **Content-addressed vector records:** one immutable record per chunk version and a per-deploy manifest used as a query filter, so a content change embeds only what changed.
 - **Hit-rate and cost dashboards,** so a drop in hit rate after a deploy is visible before the bill is.
 - **Eval-gated cache writes:** run a small golden set against an answer before it's allowed into the cache.
 
 ## Ask Miso about this project
 
-Everything above is in Miso's search index too. Open the chat and ask "How does Miso cache answers?" or "What happens if Pinecone goes down?". Miso will answer from this page, cite it, and show you the trace, including whether the answer came from the cache.
+Everything above is in Miso's search index too. Open the chat and ask "How does Miso cache answers?", then ask it again in your own words, or "What happens if Pinecone goes down?". Miso will answer from this page, cite it, and show you the trace, including whether the answer came from the cache.

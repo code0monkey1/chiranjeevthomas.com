@@ -14,7 +14,7 @@
  *
  * The default model (qwen/qwen3.8-27b, no reasoning) answers in about 150 ms and has its own Groq rate limits,
  * separate from gpt-oss-120b and the gpt-oss-20b fallback, so checks never eat into the agent's quota
- * (measured 2026-12-06, see openspec/changes/semantic-answer-cache/evidence).
+ * (measured 2026-12-06, see openspec/changes/archive/2026-12-07-semantic-answer-cache/evidence).
  */
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 export const VERIFIER_MODEL = process.env.GROQ_VERIFIER_MODEL || "qwen/qwen3.8-27b";
