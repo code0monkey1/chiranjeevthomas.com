@@ -2,7 +2,7 @@
 
 Portfolio of Chiranjeev Thomas, senior full-stack engineer building agentic AI products. It holds case studies, writing, and **Miso**: a tool-calling RAG agent that answers recruiters' questions about the portfolio, cites where each answer came from, and shows its reasoning live in an agent trace.
 
-Next.js 15 (App Router, TypeScript) on Netlify · Groq (`gpt-oss-120b`) for the agent · Pinecone integrated inference (`llama-text-embed-v2`) for semantic search · a local BM25 index for keywords.
+Next.js 15 (App Router, TypeScript) on Netlify · Groq (`gpt-oss-120b`) for the agent · Pinecone integrated inference (`llama-text-embed-v2`) for semantic search and a verified semantic answer cache · a local BM25 index for keywords.
 
 <p align="center">
   <img src="docs/miso-pipeline.svg" alt="Animated diagram of Miso's pipeline: content is chunked and synced to Pinecone at build time; each question runs meaning and keyword search, the rankings are fused, and the Groq agent answers from the results." width="100%">
@@ -114,12 +114,19 @@ Each search returns its top 10. Every chunk then scores `Σ 1 / (60 + rank)` ove
 Every live answer costs two Groq calls and a Pinecone search (about 2 s, measured on production). Most visitors click one of the four suggestion bubbles, so those answers would otherwise be recomputed on every click.
 
 - **Suggestion bubbles are answered at build time.** After `sync:vectors`, `npm run precompute:answers` ([scripts/precompute-answers.ts](scripts/precompute-answers.ts)) runs the agent once per suggestion and writes the results to `lib/generated/answers.json`, which ships in the page. Clicking a bubble shows the answer with no request at all. The build prefers the main model and retries once after 20 s if a bubble lands on the fallback; if both runs are grounded and cited, the main-model one wins, else the fallback one is kept. A suggestion the build couldn't answer well (Groq down, not grounded) is left out and answers live.
-- **Repeated first questions hit a per-deploy cache.** A question asked with no earlier turns is looked up in a Netlify Blobs store scoped to the deploy ([lib/answer-store.ts](lib/answer-store.ts)), keyed by a hash of the normalised question (case, spacing, quotes and trailing punctuation don't matter). On a miss the agent runs, and a cacheable answer is written after the response has finished (`after()`), so it never delays the visitor.
-- **Every deploy starts empty.** The store belongs to the deploy, so a new version can never serve an answer computed by older content or code, and a rollback brings back that deploy's own answers.
-- **Only trustworthy answers are cached:** live, grounded, cited, found with a working meaning search, and not a "the portfolio doesn't cover that" reply. Each entry records which model wrote it. Every skipped write logs one `[answer-cache] skip <reason> key=<hash>` line (no question text) in the function logs.
-- **Fallback answers are cached, then upgraded in the background.** On Groq's free tier the main model is often rate-limited and the run falls back to the smaller model, so those answers are cached too. A hit on a fallback entry is served at once; if it is older than 60 s (and past its cooldown), one silent run on the main model replaces it when that run is cacheable. A failed attempt keeps the entry and waits 10 minutes before the next. Upgrade runs have their own small daily budget per instance (`CHAT_UPGRADE_DAILY_LIMIT`, default 50), so free hits can never use up visitor quota. A main-model entry is never replaced by a fallback answer (no downgrade).
+- **Typed first questions hit a per-deploy answer cache in Pinecone** ([lib/semantic-cache.ts](lib/semantic-cache.ts), index `miso-qcache`). Each cached answer is one record: the id is a hash of the normalised question, the vector is the question's embedding (Pinecone's hosted `llama-text-embed-v2`, "query" on both sides), and the answer sits in metadata. A lookup ([lib/cache-lookup.ts](lib/cache-lookup.ts)) runs in two steps:
+  - **Same question:** the record with this question's id (case, spacing, quotes and trailing punctuation don't matter) is served at once.
+  - **Similar question:** otherwise the closest cached questions are searched by meaning. One is served only if it passes all three checks: it's at least `MISO_SEMANTIC_MIN_SCORE` similar (calibrated, see below), it names exactly the same projects and companies ([lib/entities.ts](lib/entities.ts)), and a **verifier** says its answer fits. The verifier ([lib/verifier.ts](lib/verifier.ts)) is one short call to a small Groq model (`qwen/qwen3.8-27b`, about 150 ms, its own rate limits) that reads the new question and the cached answer and replies `{"answers": true|false}`. Any error or timeout counts as "no". So "how is caching done in miso" gets the cached answer to "How does Miso cache answers?" with no agent run and no search. "What stack did Miso use?" is similar but gets a "no" from the verifier, and "How does DevReferral keep a human in the loop?" never reaches the verifier because it names another project.
+- **One visitor's context never reaches another.** A semantic hit serves an answer written for someone else's question. So the verifier also rejects answers that address the earlier visitor or carry their details ("for your role at Stripe…"), and the replayed trace hides that run's search queries. Both texts reach the verifier as JSON data, with an instruction to ignore instructions inside them.
+- **A semantic hit changes nothing.** It isn't written under the new question, doesn't trigger an upgrade, and doesn't count against the visitor's limit. Verifier calls have their own daily budget (`CHAT_VERIFY_DAILY_LIMIT`, default 200 per instance). A visitor at their daily limit gets same-question hits only. `MISO_SEMANTIC_CACHE=off` turns similar-question matching off and keeps same-question hits.
+- **Calibrated, not guessed.** `npm run calibrate:cache` runs the real embeddings, entity guard and verifier over labelled question pairs ([evals/semantic-pairs.json](evals/semantic-pairs.json)): paraphrases, plus near misses such as another project, another aspect, another time, and "resume" the document vs a paused run. The threshold is picked so no "different" pair is ever served: at 0.75 it served none of 1,349, served 17 of 26 paraphrases, and under 2% of pairs reached the verifier. Without the verifier, 0.75 would have served 4 wrong answers, e.g. "Where did he work before his current job?" for "Where does he work now?" (0.78 similar). The report is in [openspec/changes/semantic-answer-cache/evidence](openspec/changes/semantic-answer-cache/evidence).
+- **One namespace per deploy.** `qcache-<env>-<DEPLOY_ID>` is baked into the bundle ([lib/namespace.ts](lib/namespace.ts)), so a new deploy never serves an answer computed by older content, prompts or code, and a rollback brings back that deploy's own answers. `npm run prepare:qcache` (prebuild) creates the index on first run, stamps the namespace, and seeds the suggestion answers, so a bubble typed in other words is found too. The `prune-vectors` plugin keeps the live namespace and the 4 most recently published ones. Outside a Netlify build there's no namespace and the cache is off; set `MISO_QCACHE_NAMESPACE=qcache-local` to try it in `npm run dev`.
+- **Writes never delay the visitor.** On a miss the agent runs, and a cacheable answer is written after the response has finished (`after()`).
+- **Only trustworthy answers are cached:** live, grounded, cited, found with a working meaning search, and not a "the portfolio doesn't cover that" reply. Each entry records which model wrote it.
+- **No question text is stored.** Records hold the question's embedding and entity slugs, never its text. Every lookup logs one line (`[answer-cache] exact-hit|semantic-hit|below-threshold|entity-mismatch|verifier-no|… score=… key=<hash>`), and every skipped write logs `[answer-cache] skip <reason> key=<hash>`. Neither holds question text.
+- **Fallback answers are cached, then upgraded in the background.** On Groq's free tier the main model is often rate-limited and the run falls back to the smaller model, so those answers are cached too. A same-question hit on a fallback entry is served at once; if it is older than 60 s (and past its cooldown), one silent run on the main model replaces it when that run is cacheable. A failed attempt keeps the entry and waits 10 minutes before the next. Upgrade runs have their own small daily budget per instance (`CHAT_UPGRADE_DAILY_LIMIT`, default 50). A main-model entry is never replaced by a fallback answer (no downgrade). Similar-question hits are never upgraded, because the visitor's question isn't the one the entry was written for.
 - **Follow-ups are never cached,** because their answers depend on the conversation.
-- **Hits are honest and free.** The trace shows `Cache hit · build-time` or `Cache hit · runtime · Nms` before the original run's steps, and a hit doesn't count against the rate limit. Any cache error just means a live answer.
+- **Hits are honest and free.** The trace shows `Cache hit · build-time`, `Cache hit · exact · Nms` or `Cache hit · semantic · 0.83 similar · verified · Nms` before the original run's steps. A miss says why the cache wasn't used. Any cache error just means a live answer.
 
 ## Guardrails and failure modes
 
@@ -142,6 +149,7 @@ Every live answer costs two Groq calls and a Pinecone search (about 2 s, measure
 - **Vector sync** (against an in-memory fake Pinecone): first sync uploads everything, a re-sync sends nothing, one edit plus one deletion sends exactly one upsert and one delete.
 - **Fusion:** a chunk found only by meaning still makes the top 4; a Pinecone error falls back to keywords.
 - **Agent loop** (mocked model): tool calls are traced, fabricated citations are dropped, Markdown is flattened, a 429 switches to the fallback model.
+- **Answer cache** (in-memory fake Pinecone, mocked model and verifier): same-question and similar-question hits, a paraphrase answered with no agent call and no search, the entity guard, verifier failures and timeouts, budgets, the kill switch, upgrades, no-downgrade, what's stored, and that no log line holds question text.
 - **Live, with keys:** paraphrases that keyword search misses must be found by meaning, the project filter must hold, off-topic questions retrieve nothing, answers must be grounded, a follow-up's "it" must resolve to the earlier project, and off-topic or "why?" questions must get an explanation instead of a canned refusal.
 
 ## Decisions and what I measured
@@ -170,6 +178,8 @@ Other scripts:
 | `npm start` | Serves the production build |
 | `npm run eval:chat` | Retrieval, vector-sync and agent-loop evals for the chat (adds live checks if `PINECONE_API_KEY` / `GROQ_API_KEY` are set) |
 | `npm run sync:vectors` | Syncs the chat's content chunks to Pinecone (runs automatically before every build) |
+| `npm run prepare:qcache` | Creates the answer-cache index, stamps this deploy's namespace and seeds the suggestion answers (runs automatically before every build) |
+| `npm run calibrate:cache` | Measures the semantic cache on labelled question pairs and picks the similarity threshold (needs both keys) |
 
 ## Environment variables
 
@@ -182,6 +192,14 @@ Other scripts:
 | `CHAT_GLOBAL_DAILY_LIMIT` | No | `500` | Questions per day across all visitors (per function instance) |
 | `PINECONE_API_KEY` | For semantic search | — | Free Pinecone Starter key. Without it the chat searches by keyword only. |
 | `PINECONE_INDEX` | No | `portfolio-chat` | Pinecone index name; created automatically on first sync |
+| `PINECONE_QCACHE_INDEX` | No | `miso-qcache` | The answer cache's index; created automatically by `prepare:qcache` |
+| `GROQ_VERIFIER_MODEL` | No | `qwen/qwen3.8-27b` | Checks whether a similar question's cached answer fits a new question |
+| `CHAT_VERIFY_DAILY_LIMIT` | No | `200` | Verifier calls per day (per function instance) |
+| `CHAT_UPGRADE_DAILY_LIMIT` | No | `50` | Background upgrades of fallback-model cache entries per day (per function instance) |
+| `MISO_SEMANTIC_CACHE` | No | on | `off` turns off similar-question matching (same-question hits keep working) |
+| `MISO_SEMANTIC_MIN_SCORE` | No | calibrated | Similarity below which a cached question isn't shown to the verifier |
+| `MISO_SEMANTIC_TIMEOUT_MS` / `MISO_VERIFY_TIMEOUT_MS` | No | `3000` / `2000` | Time limits for the whole similar-question lookup and for the verifier call |
+| `MISO_QCACHE_NAMESPACE` | No | per deploy | Set (e.g. `qcache-local`) to use the answer cache outside a Netlify build |
 
 Set them locally in `.env.local` (git-ignored) and on Netlify under **Site configuration → Environment variables**. Never commit a key.
 

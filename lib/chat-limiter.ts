@@ -7,16 +7,19 @@ const DAILY_LIMIT = () => Number(process.env.CHAT_DAILY_LIMIT || 30);
 const GLOBAL_DAILY_LIMIT = () => Number(process.env.CHAT_GLOBAL_DAILY_LIMIT || 500);
 /** Background upgrade runs per instance per day, separate from visitor questions. */
 const UPGRADE_DAILY_LIMIT = () => Number(process.env.CHAT_UPGRADE_DAILY_LIMIT || 50);
+/** Semantic-cache verifier calls per instance per day, separate from visitor questions and upgrades. */
+const VERIFY_DAILY_LIMIT = () => Number(process.env.CHAT_VERIFY_DAILY_LIMIT || 200);
 const MAX_TRACKED_IPS = 5000;
 
 let today = "";
 let total = 0;
 let upgrades = 0;
+let verifies = 0;
 const hits = new Map<string, number>();
 
 function rollDay() {
   const day = new Date().toISOString().slice(0, 10);
-  if (day !== today) { today = day; total = 0; upgrades = 0; hits.clear(); } // drop yesterday's counters
+  if (day !== today) { today = day; total = 0; upgrades = 0; verifies = 0; hits.clear(); } // drop yesterday's counters
 }
 
 /** Counts one visitor question; true when the visitor or the instance is over its limit. */
@@ -32,6 +35,26 @@ export function limited(ip: string): boolean {
 }
 
 /**
+ * Whether this visitor (or the instance) is already over the daily limit, without counting a question.
+ * A visitor at their limit still gets same-wording cache hits, but not semantic ones: those cost a verifier call.
+ */
+export function overLimit(ip: string): boolean {
+  rollDay();
+  return total >= GLOBAL_DAILY_LIMIT() || (hits.get(ip) ?? 0) >= DAILY_LIMIT();
+}
+
+/**
+ * Semantic-cache checks get their own daily budget, so near-miss questions can't spend the visitors' quota
+ * (or, by repetition, Groq's). False once the budget is spent.
+ */
+export function takeVerify(): boolean {
+  rollDay();
+  if (verifies >= VERIFY_DAILY_LIMIT()) return false;
+  verifies += 1;
+  return true;
+}
+
+/**
  * Background upgrades get their own small daily budget, so free cache hits can never use up the visitors'
  * shared quota. No visitor pays for them. False once the budget is spent, or the visitor ceiling is already reached.
  */
@@ -43,4 +66,4 @@ export function takeUpgrade(): boolean {
 }
 
 /** Evals only: forget all counters. */
-export function resetLimiter() { today = ""; total = 0; upgrades = 0; hits.clear(); }
+export function resetLimiter() { today = ""; total = 0; upgrades = 0; verifies = 0; hits.clear(); }

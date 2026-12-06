@@ -1,8 +1,11 @@
 import { NextResponse, after } from "next/server";
 import { MODEL, retrievalAnswer, runAgent, type AgentResult, type Step, type Turn } from "@/lib/agent";
 import { cachedTrace, type CachedAnswer } from "@/lib/answer-cache";
-import { answerStore, cacheSkipReason, questionKey, type AnswerStore } from "@/lib/answer-store";
+import { cacheSkipReason, questionKey } from "@/lib/answer-store";
+import { logKey, lookup, type Lookup } from "@/lib/cache-lookup";
 import { limited, takeUpgrade } from "@/lib/chat-limiter";
+import { entityTags } from "@/lib/entities";
+import { answerCache, type AnswerCache } from "@/lib/semantic-cache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,28 +26,27 @@ const FIRST_UPGRADE_MS = 60_000;
 const UPGRADE_COOLDOWN_MS = 10 * 60_000;
 /** Keys whose upgrade is running on this instance. */
 const upgrading = new Set<string>();
-/** The question's hash prefix for logs. Never the question itself. */
-const logKey = (cacheKey: string) => cacheKey.slice(2, 14);
 /** Run after the response has finished; outside a Next request (evals) run in the background. */
 const afterResponse = (job: () => Promise<void>) => { try { after(job); } catch { void job(); } };
 
 /**
- * A hit written by the fallback model is served as is; once its cooldown has passed, one silent run on the
- * main model replaces it. The claim (a pushed-out `upgradeAfter`) is written first so other instances back
- * off, and nothing is overwritten unless the new answer is cacheable and from the main model.
+ * An exact hit written by the fallback model is served as is; once its cooldown has passed, one silent run on
+ * the main model replaces it. The claim (a pushed-out `upgradeAfter`) is written first so other instances back
+ * off, and nothing is overwritten unless the new answer is cacheable and from the main model. Only exact hits
+ * are upgraded: a semantic hit's question is not the one the entry was written for.
  */
-function maybeUpgrade(store: AnswerStore, cacheKey: string, question: string, hit: CachedAnswer, groqKey: string | undefined) {
+function maybeUpgrade(cache: AnswerCache, cacheKey: string, question: string, hit: CachedAnswer, groqKey: string | undefined) {
   if (hit.model === MODEL || !groqKey || upgrading.has(cacheKey)) return;
   const dueAt = hit.upgradeAfter ? Date.parse(hit.upgradeAfter) : Date.parse(hit.createdAt) + FIRST_UPGRADE_MS;
   if (!(Date.now() >= dueAt) || !takeUpgrade()) return;
   upgrading.add(cacheKey);
   afterResponse(async () => {
     try {
-      await store.set(cacheKey, { ...hit, upgradeAfter: new Date(Date.now() + UPGRADE_COOLDOWN_MS).toISOString() });
+      await cache.patch(cacheKey, { upgradeAfter: new Date(Date.now() + UPGRADE_COOLDOWN_MS).toISOString() });
       const r = await runAgent(question, [], groqKey);
       const reason = cacheSkipReason(r) ?? (r.model === MODEL ? null : "still-fallback");
       if (reason) console.info(`[answer-cache] upgrade skipped ${reason} key=${logKey(cacheKey)}`);
-      else await store.set(cacheKey, { result: r, model: MODEL, createdAt: new Date().toISOString() });
+      else await cache.patch(cacheKey, { result: r, model: MODEL, createdAt: new Date().toISOString() });
     } catch (e) {
       console.warn(`[answer-cache] upgrade failed key=${logKey(cacheKey)}: ${(e as Error).message.slice(0, 120)}`);
     } finally { upgrading.delete(cacheKey); }
@@ -68,24 +70,28 @@ export async function POST(req: Request) {
         .map((t) => ({ role: t.role, content: t.content.slice(0, 1200) }))
     : [];
 
-  // First questions (no history) can be answered from this deploy's cache. Follow-ups depend on the
-  // conversation, so they never read or write it. The lookup comes before the rate limit: a hit costs
-  // no LLM or search quota, so it doesn't count against the visitor.
-  const store = history.length === 0 ? answerStore() : null;
-  const cacheKey = store ? questionKey(question) : "";
-  let cacheStep: Step | null = null;
-  if (store) {
-    const t0 = performance.now();
-    const hit = await store.get(cacheKey);
-    const ms = Math.round(performance.now() - t0);
-    if (hit) {
-      maybeUpgrade(store, cacheKey, question, hit, process.env.GROQ_API_KEY);
-      return ndjson([{ type: "done", result: { ...hit.result, trace: cachedTrace(hit, "runtime", ms) } }]);
+  // First questions (no history) can be answered from this deploy's cache, by the same wording or, after a
+  // verifier check, by a similar question. Follow-ups depend on the conversation, so they never read or write
+  // it. The lookup comes before the rate limit: a hit costs no agent or search quota, so it doesn't count
+  // against the visitor (a semantic check has its own budget, see lib/chat-limiter.ts).
+  const ip = clientIp(req);
+  const cache = history.length === 0 ? answerCache() : null;
+  const cacheKey = cache ? questionKey(question) : "";
+  let found: Lookup | null = null;
+  if (cache) {
+    found = await lookup(cache, question, cacheKey, { ip, groqKey: process.env.GROQ_API_KEY });
+    if (found.kind === "exact") {
+      maybeUpgrade(cache, cacheKey, question, found.entry, process.env.GROQ_API_KEY);
+      return ndjson([{ type: "done", result: { ...found.entry.result, trace: cachedTrace(found.entry, "exact", { lookupMs: found.ms }) } }]);
     }
-    cacheStep = { kind: "think", label: `Cache miss · ${ms}ms`, detail: "no stored answer for this question in this deploy, so the agent runs" };
+    if (found.kind === "semantic") {
+      const trace = cachedTrace(found.entry, "semantic", { lookupMs: found.ms, score: found.score, verifier: found.verdict.model });
+      return ndjson([{ type: "done", result: { ...found.entry.result, trace } }]);
+    }
   }
+  const cacheStep: Step | null = found?.kind === "miss" ? found.step : null;
 
-  if (limited(clientIp(req))) return NextResponse.json({ error: "rate limited" }, { status: 429 });
+  if (limited(ip)) return NextResponse.json({ error: "rate limited" }, { status: 429 });
 
   const key = process.env.GROQ_API_KEY;
   if (!key) return NextResponse.json(await retrievalAnswer(question));
@@ -94,7 +100,8 @@ export async function POST(req: Request) {
   // never delays the answer: the client only completes when the stream closes.
   let finish!: (r: AgentResult | null) => void;
   const finished = new Promise<AgentResult | null>((res) => (finish = res));
-  if (store) {
+  if (cache && found?.kind === "miss") {
+    const miss = found;
     const write = async () => {
       const result = await finished;
       if (!result) return console.info(`[answer-cache] skip no-result key=${logKey(cacheKey)}`);
@@ -102,8 +109,12 @@ export async function POST(req: Request) {
       if (reason) return console.info(`[answer-cache] skip ${reason} key=${logKey(cacheKey)}`);
       const model = result.model ?? MODEL;
       // Never downgrade: a main-model entry (maybe written by another instance meanwhile) stays.
-      if (model !== MODEL && (await store.get(cacheKey))?.model === MODEL) return console.info(`[answer-cache] skip primary-exists key=${logKey(cacheKey)}`);
-      await store.set(cacheKey, { result, model, createdAt: new Date().toISOString() });
+      if (model !== MODEL && (await cache.get(cacheKey))?.model === MODEL) return console.info(`[answer-cache] skip primary-exists key=${logKey(cacheKey)}`);
+      const vector = await miss.vector;
+      if (!vector) return console.info(`[answer-cache] skip no-embedding key=${logKey(cacheKey)}`);
+      // Stored with the entities the question named (slugs only) for the entity guard; never the question itself.
+      const put = await cache.put(cacheKey, vector, { result, model, createdAt: new Date().toISOString(), entities: entityTags(question), source: "runtime" });
+      if (put !== "ok") console.info(`[answer-cache] skip ${put === "too-large" ? "too-large" : "write-failed"} key=${logKey(cacheKey)}`);
     };
     afterResponse(write);
   }

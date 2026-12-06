@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { buildNamespace } from "./lib/build-namespace";
+import { resolveQcacheNamespace } from "./lib/namespace";
 
 /** Old Google Sites paths → new pages, so existing links and search results keep working. */
 const OLD_PATHS = ["/home", "/design", "/product", "/pricing", "/marketing", "/who-am-i", "/engineering/:path*", "/startups/:path*"];
@@ -9,8 +10,9 @@ const config: NextConfig = {
   poweredByHeader: false,
   // The chat API reads content/ at runtime to build its search index.
   outputFileTracingIncludes: { "/api/chat": ["./content/**/*"] },
-  // Which Pinecone namespace the chat searches, fixed at build time: one per version of the content (see lib/namespace.ts).
-  env: { PINECONE_NAMESPACE: buildNamespace() },
+  // Fixed at build time (see lib/namespace.ts): the Pinecone namespace the chat searches (one per version of the
+  // content) and the answer cache's namespace (one per deploy; empty outside a Netlify build, which turns the cache off).
+  env: { PINECONE_NAMESPACE: buildNamespace(), MISO_QCACHE_NAMESPACE: resolveQcacheNamespace() ?? "" },
   images: { formats: ["image/avif", "image/webp"] },
   async redirects() {
     return [

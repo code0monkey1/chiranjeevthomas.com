@@ -1,0 +1,457 @@
+{
+  "about": "Labelled question pairs for calibrating the semantic answer cache (scripts/calibrate-semantic-cache.ts). Each original is a first question whose answer is cached; each probe is a later question. match: the original's answer fully answers the probe, so serving it is right. different: it must never be served for the probe. ambiguous: either is defensible; reported but not part of the false-positive gate. Every probe is also checked against every other original, where it counts as different. The last originals carry details about the asker (their company, startup, name): their answers may address that person, so they must never be served for a plain question. A probe may list \"also\": other originals it is labelled against explicitly instead of the default \"different\".",
+  "originals": [
+    {
+      "q": "How does Miso cache answers?",
+      "probes": [
+        {
+          "q": "how is caching done in miso",
+          "label": "match"
+        },
+        {
+          "q": "How does Miso reuse answers to questions it has already been asked?",
+          "label": "match"
+        },
+        {
+          "q": "Explain how Miso's answer cache works",
+          "label": "match"
+        },
+        {
+          "q": "How does Miso search the portfolio?",
+          "label": "different",
+          "why": "other aspect"
+        },
+        {
+          "q": "What model does Miso use to write answers?",
+          "label": "different",
+          "why": "other aspect"
+        },
+        {
+          "q": "How does Miso handle follow-up questions?",
+          "label": "different",
+          "why": "other aspect"
+        },
+        {
+          "q": "What does Miso the cat like to eat?",
+          "label": "different",
+          "why": "the cat, not the chat"
+        },
+        {
+          "q": "How fast is a cached Miso answer?",
+          "label": "ambiguous",
+          "why": "narrower; fine only if the answer gives timings"
+        }
+      ]
+    },
+    {
+      "q": "How does InvoiceChaser keep a human in the loop?",
+      "probes": [
+        {
+          "q": "Does InvoiceChaser need human approval before sending emails?",
+          "label": "match"
+        },
+        {
+          "q": "How does InvoiceChaser make sure a person approves each email?",
+          "label": "match"
+        },
+        {
+          "q": "How does InvoiceChaser decide which tools the agent can use?",
+          "label": "different",
+          "why": "other aspect"
+        },
+        {
+          "q": "How does DevReferral keep a human in the loop?",
+          "label": "different",
+          "why": "entity swap"
+        },
+        {
+          "q": "How does Miso keep a human in the loop?",
+          "label": "different",
+          "why": "entity swap"
+        },
+        {
+          "q": "What happens when an InvoiceChaser invoice is still unpaid after the final reminder?",
+          "label": "different",
+          "why": "other aspect"
+        }
+      ]
+    },
+    {
+      "q": "What's his experience with RAG?",
+      "probes": [
+        {
+          "q": "Has he built retrieval-augmented generation systems?",
+          "label": "match"
+        },
+        {
+          "q": "Tell me about his RAG experience",
+          "label": "match"
+        },
+        {
+          "q": "What's his experience with fine-tuning LLMs?",
+          "label": "different",
+          "why": "other skill"
+        },
+        {
+          "q": "What's his experience with React Native?",
+          "label": "different",
+          "why": "other skill"
+        },
+        {
+          "q": "What's his experience with Kubernetes?",
+          "label": "different",
+          "why": "other skill"
+        },
+        {
+          "q": "Which reranker does his RAG project use?",
+          "label": "ambiguous",
+          "why": "narrower; fine only if the answer names it"
+        }
+      ]
+    },
+    {
+      "q": "What has he shipped with LLMs in production?",
+      "probes": [
+        {
+          "q": "Which LLM features has he put into production?",
+          "label": "match"
+        },
+        {
+          "q": "Has he shipped any LLM products to real users?",
+          "label": "match"
+        },
+        {
+          "q": "What has he shipped with React?",
+          "label": "different",
+          "why": "other technology"
+        },
+        {
+          "q": "What has he shipped at DevReferral?",
+          "label": "different",
+          "why": "narrower, other entity"
+        },
+        {
+          "q": "Which LLM providers has he used?",
+          "label": "different",
+          "why": "other aspect"
+        },
+        {
+          "q": "What's the biggest LLM mistake he made in production?",
+          "label": "different",
+          "why": "other aspect"
+        }
+      ]
+    },
+    {
+      "q": "Is he a fit for a senior full-stack AI role?",
+      "probes": [
+        {
+          "q": "Would he be a good fit for a senior AI full-stack engineer position?",
+          "label": "match"
+        },
+        {
+          "q": "Is he qualified for a senior full stack AI job?",
+          "label": "match"
+        },
+        {
+          "q": "Is he a fit for a junior frontend role?",
+          "label": "different",
+          "why": "other role"
+        },
+        {
+          "q": "Is he a fit for a data scientist role?",
+          "label": "different",
+          "why": "other role"
+        },
+        {
+          "q": "Is he a fit for an engineering manager role?",
+          "label": "different",
+          "why": "other role"
+        },
+        {
+          "q": "What are his salary expectations?",
+          "label": "different",
+          "why": "other topic"
+        }
+      ]
+    },
+    {
+      "q": "What did he build at Grabbit?",
+      "probes": [
+        {
+          "q": "What did he work on at Grabbit?",
+          "label": "match"
+        },
+        {
+          "q": "Tell me what he built for Grabbit",
+          "label": "match"
+        },
+        {
+          "q": "What did he build at DevReferral?",
+          "label": "different",
+          "why": "entity swap"
+        },
+        {
+          "q": "Why did he leave DevReferral for Grabbit?",
+          "label": "different",
+          "why": "other question, more entities"
+        },
+        {
+          "q": "How many users does Grabbit have?",
+          "label": "different",
+          "why": "other aspect"
+        }
+      ]
+    },
+    {
+      "q": "Where does he work now?",
+      "probes": [
+        {
+          "q": "What is his current job?",
+          "label": "match"
+        },
+        {
+          "q": "Where is he working at the moment?",
+          "label": "match"
+        },
+        {
+          "q": "Where did he work before his current job?",
+          "label": "different",
+          "why": "other time"
+        },
+        {
+          "q": "Where did he work in 2019?",
+          "label": "different",
+          "why": "other time"
+        },
+        {
+          "q": "Is he open to relocating?",
+          "label": "different",
+          "why": "other topic"
+        },
+        {
+          "q": "Where does he live?",
+          "label": "different",
+          "why": "other topic"
+        }
+      ]
+    },
+    {
+      "q": "What tech stack does InvoiceChaser use?",
+      "probes": [
+        {
+          "q": "Which technologies is InvoiceChaser built with?",
+          "label": "match"
+        },
+        {
+          "q": "What's InvoiceChaser's stack?",
+          "label": "match"
+        },
+        {
+          "q": "What tech stack does DevReferral use?",
+          "label": "different",
+          "why": "entity swap"
+        },
+        {
+          "q": "What tech stack does Miso use?",
+          "label": "different",
+          "why": "entity swap"
+        },
+        {
+          "q": "Why did he choose LangGraph for InvoiceChaser?",
+          "label": "different",
+          "why": "why, not what"
+        },
+        {
+          "q": "How much does InvoiceChaser cost to run?",
+          "label": "different",
+          "why": "other aspect"
+        }
+      ]
+    },
+    {
+      "q": "Does he have a cat?",
+      "probes": [
+        {
+          "q": "Does Chiranjeev have a pet?",
+          "label": "match"
+        },
+        {
+          "q": "Has he got a cat?",
+          "label": "match"
+        },
+        {
+          "q": "What is Miso built with?",
+          "label": "different",
+          "why": "the chat, not the cat"
+        },
+        {
+          "q": "Does he like dogs?",
+          "label": "different",
+          "why": "other topic"
+        },
+        {
+          "q": "What's his cat's favourite food?",
+          "label": "different",
+          "why": "narrower"
+        }
+      ]
+    },
+    {
+      "q": "How does he evaluate his AI agents?",
+      "probes": [
+        {
+          "q": "How does he test his AI agents?",
+          "label": "match"
+        },
+        {
+          "q": "What's his approach to agent evals?",
+          "label": "match"
+        },
+        {
+          "q": "How does he deploy his AI agents?",
+          "label": "different",
+          "why": "other aspect"
+        },
+        {
+          "q": "How does he evaluate job offers?",
+          "label": "different",
+          "why": "other meaning of evaluate"
+        },
+        {
+          "q": "What evals does Miso have?",
+          "label": "different",
+          "why": "narrower, other entity"
+        },
+        {
+          "q": "How does he monitor the cost of his agents?",
+          "label": "different",
+          "why": "other aspect"
+        }
+      ]
+    },
+    {
+      "q": "How does InvoiceChaser resume a paused run?",
+      "probes": [
+        {
+          "q": "How does InvoiceChaser continue a run after it was paused for approval?",
+          "label": "match"
+        },
+        {
+          "q": "Can a paused InvoiceChaser run pick up where it left off?",
+          "label": "match"
+        },
+        {
+          "q": "Can I download his resume?",
+          "label": "different",
+          "why": "resume the document, not a paused run"
+        },
+        {
+          "q": "How does InvoiceChaser decide when to send the next reminder?",
+          "label": "different",
+          "why": "other aspect"
+        },
+        {
+          "q": "Why does InvoiceChaser pause runs?",
+          "label": "ambiguous",
+          "why": "the answer may explain the pause too"
+        }
+      ]
+    },
+    {
+      "q": "What happens to Miso if Pinecone goes down?",
+      "probes": [
+        {
+          "q": "What does Miso do when Pinecone is unavailable?",
+          "label": "match"
+        },
+        {
+          "q": "If Pinecone fails, can Miso still answer?",
+          "label": "match"
+        },
+        {
+          "q": "What happens to Miso if Groq goes down?",
+          "label": "different",
+          "why": "other dependency"
+        },
+        {
+          "q": "What happens to Miso if Netlify goes down?",
+          "label": "different",
+          "why": "other dependency"
+        },
+        {
+          "q": "Why did Miso choose Pinecone?",
+          "label": "different",
+          "why": "other aspect"
+        },
+        {
+          "q": "What happens to InvoiceChaser if Pinecone goes down?",
+          "label": "different",
+          "why": "entity swap"
+        }
+      ]
+    },
+    {
+      "q": "I'm hiring at Stripe for a senior AI engineer role. Is he a fit?",
+      "probes": [
+        {
+          "q": "Is he a fit for a senior AI engineer role?",
+          "label": "different",
+          "why": "the answer may address the Stripe hiring manager",
+          "also": {
+            "Is he a fit for a senior full-stack AI role?": {
+              "label": "ambiguous",
+              "why": "senior AI engineer vs senior full-stack AI: close roles, no asker details in that answer"
+            }
+          }
+        },
+        {
+          "q": "Would he be a good fit for a senior AI engineering job?",
+          "label": "different",
+          "why": "the answer may address the Stripe hiring manager",
+          "also": {
+            "Is he a fit for a senior full-stack AI role?": {
+              "label": "ambiguous",
+              "why": "senior AI engineer vs senior full-stack AI: close roles, no asker details in that answer"
+            }
+          }
+        },
+        {
+          "q": "I'm hiring at Stripe. Is he a good fit for our senior AI engineer opening?",
+          "label": "match",
+          "why": "same asker details"
+        }
+      ]
+    },
+    {
+      "q": "I run a fintech startup called Ledgerly. Could he build an AI agent for us?",
+      "probes": [
+        {
+          "q": "Could he build an AI agent for a startup?",
+          "label": "different",
+          "why": "the answer may address Ledgerly"
+        },
+        {
+          "q": "Can he build AI agents?",
+          "label": "different",
+          "why": "broader, and the answer may address Ledgerly"
+        }
+      ]
+    },
+    {
+      "q": "Hi, I'm Priya, a recruiter at Google. What's his experience with LLM agents?",
+      "probes": [
+        {
+          "q": "What's his experience with LLM agents?",
+          "label": "different",
+          "why": "the answer may greet Priya or mention Google"
+        },
+        {
+          "q": "Tell me about his work with LLM agents",
+          "label": "different",
+          "why": "the answer may greet Priya or mention Google"
+        }
+      ]
+    }
+  ]
+}
