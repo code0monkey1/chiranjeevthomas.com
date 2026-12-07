@@ -28,5 +28,23 @@ export function cacheSkipReason(r: AgentResult): string | null {
 }
 export const isCacheable = (r: AgentResult): boolean => cacheSkipReason(r) === null;
 
+/**
+ * The deterministic half of keeping visitors' details out of the shared cache: a question carrying an email
+ * address, a phone number or a link is never cached. These are near-certain signs of a visitor writing about
+ * themselves, and they almost never appear in a question about the portfolio. Only the question is checked: an
+ * answer may rightly hold Chiranjeev's own email or links to his projects ("How can I contact him?").
+ *
+ * Deliberately narrow. Patterns like "I'm…" or "hiring" would also catch common neutral questions ("I'm curious
+ * what stack…") and cost cache hits, so everything else is judged by meaning (isPersonal, lib/verifier.ts).
+ * Returns the reason, or null. Logged on skipped writes, so it never contains question text.
+ */
+export function personalSkipReason(question: string): "contact-info" | null {
+  if (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.test(question)) return "contact-info";
+  if (/https?:\/\/\S|\bwww\.\S/i.test(question)) return "contact-info";
+  // A phone number: a run of digits, spaces and separators holding at least 10 digits (so years and dates pass).
+  const phone = (question.match(/[+(]?\d[\d\s().-]{8,}\d/g) ?? []).some((m) => m.replace(/\D/g, "").length >= 10);
+  return phone ? "contact-info" : null;
+}
+
 /** A hash of the normalised question. The visitor's text itself is never stored. */
 export const questionKey = (question: string) => `q/${createHash("sha256").update(normalizeQuestion(question)).digest("hex")}`;

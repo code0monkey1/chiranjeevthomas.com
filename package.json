@@ -14,7 +14,8 @@
     "sync:vectors": "tsx scripts/sync-vectors.ts",
     "precompute:answers": "tsx scripts/precompute-answers.ts",
     "prepare:qcache": "tsx scripts/prepare-qcache.ts",
-    "calibrate:cache": "tsx scripts/calibrate-semantic-cache.ts"
+    "calibrate:cache": "tsx scripts/calibrate-semantic-cache.ts",
+    "calibrate:personal": "tsx scripts/calibrate-personal.ts"
   },
   "dependencies": {
     "@pinecone-database/pinecone": "^8.2.0",

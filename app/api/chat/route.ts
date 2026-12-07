@@ -1,11 +1,12 @@
 import { NextResponse, after } from "next/server";
 import { MODEL, retrievalAnswer, runAgent, type AgentResult, type Step, type Turn } from "@/lib/agent";
 import { cachedTrace, type CachedAnswer } from "@/lib/answer-cache";
-import { cacheSkipReason, questionKey } from "@/lib/answer-store";
+import { cacheSkipReason, personalSkipReason, questionKey } from "@/lib/answer-store";
 import { logKey, lookup, type Lookup } from "@/lib/cache-lookup";
-import { limited, takeUpgrade } from "@/lib/chat-limiter";
+import { limited, takePersonalCheck, takeUpgrade } from "@/lib/chat-limiter";
 import { entityTags } from "@/lib/entities";
 import { answerCache, type AnswerCache } from "@/lib/semantic-cache";
+import { isPersonal } from "@/lib/verifier";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,19 @@ const upgrading = new Set<string>();
 const afterResponse = (job: () => Promise<void>) => { try { after(job); } catch { void job(); } };
 
 /**
+ * Why an answer about the visitor must not be stored in the shared cache, or null when it may be. A question with
+ * contact details is skipped outright; anything else is judged by a small model, which fails closed (no key, no
+ * budget, a failed or unclear check: not stored). The reason is logged, so it holds no question text.
+ */
+async function personalReason(question: string, result: AgentResult, groqKey: string | undefined): Promise<{ reason: string; ms?: number } | null> {
+  const hard = personalSkipReason(question);
+  if (hard) return { reason: hard };
+  if (!groqKey || !takePersonalCheck()) return { reason: "personal-unchecked" };
+  const p = await isPersonal(question, result.answer, groqKey);
+  return p.personal ? { reason: `personal/${p.outcome}`, ms: p.ms } : null;
+}
+
+/**
  * An exact hit written by the fallback model is served as is; once its cooldown has passed, one silent run on
  * the main model replaces it. The claim (a pushed-out `upgradeAfter`) is written first so other instances back
  * off, and nothing is overwritten unless the new answer is cacheable and from the main model. Only exact hits
@@ -44,7 +58,8 @@ function maybeUpgrade(cache: AnswerCache, cacheKey: string, question: string, hi
     try {
       await cache.patch(cacheKey, { upgradeAfter: new Date(Date.now() + UPGRADE_COOLDOWN_MS).toISOString() });
       const r = await runAgent(question, [], groqKey);
-      const reason = cacheSkipReason(r) ?? (r.model === MODEL ? null : "still-fallback");
+      // The new answer is a fresh run, so it is checked for visitor details like any other write.
+      const reason = cacheSkipReason(r) ?? (r.model === MODEL ? null : "still-fallback") ?? (await personalReason(question, r, groqKey))?.reason ?? null;
       if (reason) console.info(`[answer-cache] upgrade skipped ${reason} key=${logKey(cacheKey)}`);
       else await cache.patch(cacheKey, { result: r, model: MODEL, createdAt: new Date().toISOString() });
     } catch (e) {
@@ -112,6 +127,10 @@ export async function POST(req: Request) {
       if (model !== MODEL && (await cache.get(cacheKey))?.model === MODEL) return console.info(`[answer-cache] skip primary-exists key=${logKey(cacheKey)}`);
       const vector = await miss.vector;
       if (!vector) return console.info(`[answer-cache] skip no-embedding key=${logKey(cacheKey)}`);
+      // Never store an answer about the visitor: the cache is shared, and a similar question from someone else could
+      // be served it. Checked last, since it costs a model call; after the response, so the visitor never waits.
+      const personal = await personalReason(question, result, key);
+      if (personal) return console.info(`[answer-cache] skip ${personal.reason} key=${logKey(cacheKey)}${personal.ms != null ? ` ms=${personal.ms}` : ""}`);
       // Stored with the entities the question named (slugs only) for the entity guard; never the question itself.
       const put = await cache.put(cacheKey, vector, { result, model, createdAt: new Date().toISOString(), entities: entityTags(question), source: "runtime" });
       if (put !== "ok") console.info(`[answer-cache] skip ${put === "too-large" ? "too-large" : "write-failed"} key=${logKey(cacheKey)}`);

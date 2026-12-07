@@ -1,0 +1,11 @@
+# Tasks
+
+- [x] Evals first: two recruiters from two companies, contact details, an answer that addresses the asker, fail-closed paths, the budget, neutral first-person questions, the upgrade re-check, no question text in logs
+- [x] `personalSkipReason` (contact details in the question) in `lib/answer-store.ts`
+- [x] `isPersonal` and a shared JSON-verdict helper in `lib/verifier.ts`
+- [x] `takePersonalCheck` budget (`CHAT_PERSONAL_DAILY_LIMIT`) in `lib/chat-limiter.ts`
+- [x] Checked before every cache write and every upgrade in `app/api/chat/route.ts`
+- [x] Live checks against the real model in `npm run eval:chat`
+- [x] `npm run calibrate:personal` on the labelled questions (`evidence/calibration.md`)
+- [ ] Deploy preview: a recruiter's question is answered but not stored; a second recruiter misses; a neutral question is stored and a rewording hits; logs hold no question text
+- [ ] Production: the same checks

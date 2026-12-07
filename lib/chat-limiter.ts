@@ -9,17 +9,20 @@ const GLOBAL_DAILY_LIMIT = () => Number(process.env.CHAT_GLOBAL_DAILY_LIMIT || 5
 const UPGRADE_DAILY_LIMIT = () => Number(process.env.CHAT_UPGRADE_DAILY_LIMIT || 50);
 /** Semantic-cache verifier calls per instance per day, separate from visitor questions and upgrades. */
 const VERIFY_DAILY_LIMIT = () => Number(process.env.CHAT_VERIFY_DAILY_LIMIT || 200);
+/** Write-time personal-details checks per instance per day (lib/verifier.ts isPersonal), separate from the rest. */
+const PERSONAL_DAILY_LIMIT = () => Number(process.env.CHAT_PERSONAL_DAILY_LIMIT || 300);
 const MAX_TRACKED_IPS = 5000;
 
 let today = "";
 let total = 0;
 let upgrades = 0;
 let verifies = 0;
+let personalChecks = 0;
 const hits = new Map<string, number>();
 
 function rollDay() {
   const day = new Date().toISOString().slice(0, 10);
-  if (day !== today) { today = day; total = 0; upgrades = 0; verifies = 0; hits.clear(); } // drop yesterday's counters
+  if (day !== today) { today = day; total = 0; upgrades = 0; verifies = 0; personalChecks = 0; hits.clear(); } // drop yesterday's counters
 }
 
 /** Counts one visitor question; true when the visitor or the instance is over its limit. */
@@ -55,6 +58,18 @@ export function takeVerify(): boolean {
 }
 
 /**
+ * Checks that an answer carries no visitor details before it is stored. Their own budget, so they never spend
+ * visitor quota. Bounded anyway by agent runs (one check per cacheable answer). False once spent: the answer is
+ * then not stored, rather than stored unchecked.
+ */
+export function takePersonalCheck(): boolean {
+  rollDay();
+  if (personalChecks >= PERSONAL_DAILY_LIMIT()) return false;
+  personalChecks += 1;
+  return true;
+}
+
+/**
  * Background upgrades get their own small daily budget, so free cache hits can never use up the visitors'
  * shared quota. No visitor pays for them. False once the budget is spent, or the visitor ceiling is already reached.
  */
@@ -66,4 +81,4 @@ export function takeUpgrade(): boolean {
 }
 
 /** Evals only: forget all counters. */
-export function resetLimiter() { today = ""; total = 0; upgrades = 0; verifies = 0; hits.clear(); }
+export function resetLimiter() { today = ""; total = 0; upgrades = 0; verifies = 0; personalChecks = 0; hits.clear(); }
