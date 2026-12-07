@@ -7,5 +7,6 @@
 - [x] Checked before every cache write and every upgrade in `app/api/chat/route.ts`
 - [x] Live checks against the real model in `npm run eval:chat`
 - [x] `npm run calibrate:personal` on the labelled questions (`evidence/calibration.md`)
+- [x] Deploy preview found a cold-connection timeout (2,008 ms on the first call) failing closed and losing a neutral entry: the check now has its own 6 s limit and one retry on a failed call
 - [ ] Deploy preview: a recruiter's question is answered but not stored; a second recruiter misses; a neutral question is stored and a rewording hits; logs hold no question text
 - [ ] Production: the same checks

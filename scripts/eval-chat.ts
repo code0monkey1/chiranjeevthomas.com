@@ -471,7 +471,7 @@ console.log("\nAnswer cache: personal details are never stored");
   check(neutral.every((q) => personalSkipReason(q) === null), "neutral questions, first-person phrasing, years and dates pass the deterministic tier");
 
   // Tier 2, the model: judges meaning, and fails closed.
-  process.env.MISO_VERIFY_TIMEOUT_MS = "300";
+  process.env.MISO_PERSONAL_TIMEOUT_MS = "300";
   let sent: Record<string, unknown> = {};
   const reply = (content: string | null, status = 200) => (async (_u: unknown, init?: RequestInit) => {
     sent = JSON.parse(String(init?.body));
@@ -490,8 +490,25 @@ console.log("\nAnswer cache: personal details are never stored");
   check((await isPersonal("q", "a", "k", reply('{"personal": "no"}'))).personal, "anything but a JSON false counts as personal");
   check((await isPersonal("q", "a", "k", reply(null, 500))).personal, "a failed call counts as personal");
   const hang = await isPersonal("q", "a", "k", ((_u: unknown, init?: RequestInit) => new Promise((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))))) as typeof fetch);
-  check(hang.personal && hang.outcome === "timeout", "a hanging call times out and counts as personal");
-  delete process.env.MISO_VERIFY_TIMEOUT_MS;
+  check(hang.personal && hang.outcome === "timeout", "a hanging call (and its one retry) times out and counts as personal");
+  // A cold connection can make the first call slow (seen on a deploy preview: 2,008 ms, then ~150 ms). It runs after
+  // the response, so it gets one retry rather than losing a cache hit.
+  let calls = 0;
+  const coldThenOk = (async (_u: unknown, init?: RequestInit) => {
+    calls++;
+    if (calls === 1) return new Promise((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"personal": false}' } }] }), { status: 200 });
+  }) as typeof fetch;
+  const cold = await isPersonal("How does Miso decide when to search?", "When a question needs evidence. [miso]", "k", coldThenOk);
+  check(!cold.personal && cold.outcome === "no" && calls === 2, "a first call that times out is retried once, and a clear answer on the retry counts");
+  calls = 0;
+  const http = (async () => { calls++; return calls === 1 ? new Response("busy", { status: 503 }) : new Response(JSON.stringify({ choices: [{ message: { content: '{"personal": true}' } }] }), { status: 200 }); }) as typeof fetch;
+  const retried = await isPersonal("q", "a", "k", http);
+  check(retried.personal && retried.outcome === "yes" && calls === 2, "an HTTP error is retried once too");
+  calls = 0;
+  await isPersonal("q", "a", "k", (async () => { calls++; return new Response(JSON.stringify({ choices: [{ message: { content: "maybe" } }] }), { status: 200 }); }) as typeof fetch);
+  check(calls === 1, "an unreadable reply is not retried (the model answered)");
+  delete process.env.MISO_PERSONAL_TIMEOUT_MS;
 }
 
 console.log("\nAnswer cache: namespaces, budgets, pruning");
@@ -570,6 +587,7 @@ console.log("\nChat route with an in-memory answer cache");
   // the verifier, told apart by model); other traffic passes through.
   process.env.CHAT_DAILY_LIMIT = "1";
   process.env.MISO_VERIFY_TIMEOUT_MS = "300";
+  process.env.MISO_PERSONAL_TIMEOUT_MS = "300";
   const realKey = process.env.GROQ_API_KEY;
   process.env.GROQ_API_KEY = "test-key";
   const realFetch = globalThis.fetch;
@@ -955,6 +973,7 @@ console.log("\nChat route with an in-memory answer cache");
   useDenseSearch();
   globalThis.fetch = realFetch;
   delete process.env.MISO_VERIFY_TIMEOUT_MS;
+  delete process.env.MISO_PERSONAL_TIMEOUT_MS;
   if (realKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = realKey;
 }
 
