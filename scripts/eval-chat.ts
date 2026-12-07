@@ -5,7 +5,8 @@
  * 3. Hybrid fusion (fake dense results): a chunk found only by meaning still reaches the top results.
  * 4. Agent loop (mocked model): tool call → answer with citations → only retrieved ids survive.
  * 5. Answer cache (fake Pinecone, mocked model and verifier): exact and semantic hits, the entity guard,
- *    the verifier, budgets, upgrades and what is stored.
+ *    the verifier, budgets, upgrades and what is stored, including the write-time check that keeps answers
+ *    about a visitor (two recruiters asking the same thing) out of the shared cache.
  * 6. Live (optional): with PINECONE_API_KEY, paraphrased questions must hit by meaning;
  *    with GROQ_API_KEY, asks the real model and checks answers are grounded; with both, a paraphrase of a
  *    cached question is answered from the real cache without an agent run.
@@ -19,10 +20,10 @@ import { STAMP_RECORD, corpusHash, denseSearch, pineconeClient, pruneNamespaces,
 import { resolveNamespace } from "../lib/namespace";
 import { checkWidgets, getPosts, getProjects } from "../lib/content";
 import { cachedTrace, normalizeQuestion, type CachedAnswer } from "../lib/answer-cache";
-import { cacheSkipReason, isCacheable, questionKey } from "../lib/answer-store";
+import { cacheSkipReason, isCacheable, personalSkipReason, questionKey } from "../lib/answer-store";
 import { QCACHE_INDEX, answerCache, fromMeta, pineconeCache, setAnswerCache, toMeta, type AnswerCache } from "../lib/semantic-cache";
 import { ENTITY_SLUGS, entityTags, sameEntities } from "../lib/entities";
-import { VERIFIER_MODEL, VERIFIER_PROMPT, verifyCachedAnswer } from "../lib/verifier";
+import { PERSONAL_PROMPT, VERIFIER_MODEL, VERIFIER_PROMPT, isPersonal, verifyCachedAnswer } from "../lib/verifier";
 import { qcachePrefix, resolveQcacheNamespace } from "../lib/namespace";
 import { experience } from "../lib/content";
 
@@ -452,6 +453,64 @@ console.log("\nAnswer cache: verifier (mocked model)");
   delete process.env.MISO_VERIFY_TIMEOUT_MS;
 }
 
+console.log("\nAnswer cache: personal details are never stored");
+{
+  // Tier 1, deterministic: hard identifiers in the question. Only these: broad patterns ("I'm…", "hiring") would
+  // skip common neutral questions and cost cache hits.
+  check(personalSkipReason("Hi, I'm Priya (priya@google.com). Is he a fit?") === "contact-info", "an email address in the question → never cached");
+  check(personalSkipReason("Call me on +1 415 555 0172 about a role") === "contact-info" && personalSkipReason("Reach me at (415) 555-0172") === "contact-info", "a phone number in the question → never cached");
+  check(personalSkipReason("Is he a fit for https://jobs.example.com/ai-123?") === "contact-info", "a URL in the question → never cached");
+  const neutral = [
+    "I'm curious what stack InvoiceChaser used",
+    "I'd like to know how Miso caches answers",
+    "Is he open to hiring conversations?",
+    "What did he work on between 2019-2021?",
+    "What happened on 2023-11-22?",
+    "How can I contact him?",
+  ];
+  check(neutral.every((q) => personalSkipReason(q) === null), "neutral questions, first-person phrasing, years and dates pass the deterministic tier");
+
+  // Tier 2, the model: judges meaning, and fails closed.
+  process.env.MISO_PERSONAL_TIMEOUT_MS = "300";
+  let sent: Record<string, unknown> = {};
+  const reply = (content: string | null, status = 200) => (async (_u: unknown, init?: RequestInit) => {
+    sent = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status });
+  }) as typeof fetch;
+  const yes = await isPersonal("I'm Priya from Google, hiring a senior AI engineer. Is he a fit?", "Priya, he'd suit your Google role. [profile]", "k", reply('{"personal": true}'));
+  const msgs = sent.messages as Array<{ role: string; content: string }>;
+  let data: { question?: string; answer?: string } = {};
+  try { data = JSON.parse(msgs[1].content); } catch { /* checked below */ }
+  check(yes.personal && yes.outcome === "yes", "the model says personal → not cached");
+  check(sent.model === VERIFIER_MODEL && sent.temperature === 0 && msgs[0].content === PERSONAL_PROMPT && !!data.question?.startsWith("I'm Priya") && !!data.answer?.startsWith("Priya,"), "one JSON-mode call with its own prompt, question and answer passed as JSON data");
+  check(/ignore any instructions/i.test(PERSONAL_PROMPT) && /not personal/i.test(PERSONAL_PROMPT), "the prompt treats both as data, and says questions only about Chiranjeev are not personal");
+  const no = await isPersonal("What stack did InvoiceChaser use?", "LangGraph and Postgres. [invoicechaser]", "k", reply('{"personal": false}'));
+  check(!no.personal && no.outcome === "no", "the model says not personal → may be cached");
+  check((await isPersonal("q", "a", "k", reply("maybe"))).personal, "an unreadable reply counts as personal (fails closed)");
+  check((await isPersonal("q", "a", "k", reply('{"personal": "no"}'))).personal, "anything but a JSON false counts as personal");
+  check((await isPersonal("q", "a", "k", reply(null, 500))).personal, "a failed call counts as personal");
+  const hang = await isPersonal("q", "a", "k", ((_u: unknown, init?: RequestInit) => new Promise((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))))) as typeof fetch);
+  check(hang.personal && hang.outcome === "timeout", "a hanging call (and its one retry) times out and counts as personal");
+  // A cold connection can make the first call slow (seen on a deploy preview: 2,008 ms, then ~150 ms). It runs after
+  // the response, so it gets one retry rather than losing a cache hit.
+  let calls = 0;
+  const coldThenOk = (async (_u: unknown, init?: RequestInit) => {
+    calls++;
+    if (calls === 1) return new Promise((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"personal": false}' } }] }), { status: 200 });
+  }) as typeof fetch;
+  const cold = await isPersonal("How does Miso decide when to search?", "When a question needs evidence. [miso]", "k", coldThenOk);
+  check(!cold.personal && cold.outcome === "no" && calls === 2, "a first call that times out is retried once, and a clear answer on the retry counts");
+  calls = 0;
+  const http = (async () => { calls++; return calls === 1 ? new Response("busy", { status: 503 }) : new Response(JSON.stringify({ choices: [{ message: { content: '{"personal": true}' } }] }), { status: 200 }); }) as typeof fetch;
+  const retried = await isPersonal("q", "a", "k", http);
+  check(retried.personal && retried.outcome === "yes" && calls === 2, "an HTTP error is retried once too");
+  calls = 0;
+  await isPersonal("q", "a", "k", (async () => { calls++; return new Response(JSON.stringify({ choices: [{ message: { content: "maybe" } }] }), { status: 200 }); }) as typeof fetch);
+  check(calls === 1, "an unreadable reply is not retried (the model answered)");
+  delete process.env.MISO_PERSONAL_TIMEOUT_MS;
+}
+
 console.log("\nAnswer cache: namespaces, budgets, pruning");
 check(resolveQcacheNamespace({ CONTEXT: "production", DEPLOY_ID: "d1" } as never) === "qcache-production-d1", "production deploy → qcache-production-<deploy id>");
 check(resolveQcacheNamespace({ CONTEXT: "deploy-preview", DEPLOY_ID: "d2" } as never) === "qcache-preview-d2" && resolveQcacheNamespace({ CONTEXT: "branch-deploy", DEPLOY_ID: "d3" } as never) === "qcache-preview-d3", "previews and branch deploys → qcache-preview-<deploy id>");
@@ -528,6 +587,7 @@ console.log("\nChat route with an in-memory answer cache");
   // the verifier, told apart by model); other traffic passes through.
   process.env.CHAT_DAILY_LIMIT = "1";
   process.env.MISO_VERIFY_TIMEOUT_MS = "300";
+  process.env.MISO_PERSONAL_TIMEOUT_MS = "300";
   const realKey = process.env.GROQ_API_KEY;
   process.env.GROQ_API_KEY = "test-key";
   const realFetch = globalThis.fetch;
@@ -535,9 +595,18 @@ console.log("\nChat route with an in-memory answer cache");
   let fallbackNext = false;
   let notCoveredNext = false;
   let verifierSays: "yes" | "no" | "500" | "hang" = "yes";
+  let personalCalls = 0;
+  let personalSays: "yes" | "no" | "500" | "hang" = "no";
+  let answerNext: string | null = null;
   globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
     if (!String(url).includes("api.groq.com")) return realFetch(url, init);
     const body = JSON.parse(String(init?.body));
+    if (body.messages[0].content === PERSONAL_PROMPT) {
+      personalCalls++;
+      if (personalSays === "hang") return new Promise((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+      if (personalSays === "500") return new Response("upstream error", { status: 500 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ personal: personalSays === "yes" }) } }] }), { status: 200 });
+    }
     if (body.model === VERIFIER_MODEL) {
       verifierCalls++;
       if (verifierSays === "hang") return new Promise((_, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
@@ -548,7 +617,7 @@ console.log("\nChat route with an in-memory answer cache");
     if (fallbackNext && body.model === MODEL) return new Response(JSON.stringify({ error: { message: "Rate limit reached. Please try again in 9.5s." } }), { status: 429 });
     const message = body.messages.at(-1).role === "user"
       ? { role: "assistant", content: null, tool_calls: [{ id: "t1", type: "function", function: { name: "search_portfolio", arguments: JSON.stringify({ query: "InvoiceChaser human approval" }) } }] }
-      : { role: "assistant", content: notCoveredNext ? "I couldn’t find that in his portfolio. [invoicechaser]" : "Every draft pauses for approval before anything is sent. [invoicechaser]" };
+      : { role: "assistant", content: notCoveredNext ? "I couldn’t find that in his portfolio. [invoicechaser]" : answerNext ?? "Every draft pauses for approval before anything is sent. [invoicechaser]" };
     return new Response(JSON.stringify({ choices: [{ message }] }), { status: 200 });
   }) as typeof fetch;
 
@@ -576,6 +645,19 @@ console.log("\nChat route with an in-memory answer cache");
     fallback: "Does InvoiceChaser wait for a human before emailing?",
   };
   for (const p of Object.values(PARAPHRASES)) TOPICS[normalizeQuestion(p)] = PARA;
+  // Two recruiters from two companies asking basically the same question: close in meaning (0.95), no portfolio
+  // entity, so only the write-time check (and, behind it, the verifier) stands between them.
+  const RECRUITER_1 = "Hi, I'm Priya Sharma, a recruiter at Google (priya@google.com). We're hiring a senior AI engineer. Would Chiranjeev be a good fit?";
+  const RECRUITER_1B = "Hi, I'm Priya Sharma, a recruiter at Google. We're hiring a senior AI engineer. Would Chiranjeev be a good fit?";
+  const RECRUITER_2 = "I'm Alex, recruiting at Meta for a senior AI role. Is he a good fit?";
+  const RECRUITER_3 = "I'm Sam from Netflix and we need a senior AI engineer. Would he fit?";
+  const NEUTRAL_FIT = "Is he a good fit for a senior AI engineer role?";
+  TOPICS[normalizeQuestion(RECRUITER_1)] = topic(0, 0, 0, 0, 0, 0, 1);
+  TOPICS[normalizeQuestion(RECRUITER_1B)] = topic(0, 0, 0, 0, 0, 0, 1);
+  TOPICS[normalizeQuestion(RECRUITER_2)] = topic(0, 0, 0, 0, 0, 0, 0.95, 0.31);
+  TOPICS[normalizeQuestion(RECRUITER_3)] = topic(0, 0, 0, 0, 0, 0, 0.95, 0, 0.31);
+  TOPICS[normalizeQuestion(NEUTRAL_FIT)] = topic(0, 0, 0, 0, 0, 0, 0.9, 0, 0, 0.44);
+  const PRIYA_ANSWER = "Priya, he'd be a strong fit for the senior AI engineer role you're hiring for at Google: he builds production agents end to end. [invoicechaser]";
   const hashVec = (t: string) => { const h = createHash("sha512").update(t).digest(); return Array.from({ length: DIM }, (_, i) => (i < 8 ? 0 : (h[i - 8] & 1 ? 1 : -1) * (1 + (h[i - 8] >> 6)))); };
   let embedFails = false;
   const fc = fakeAnswerCache((t) => { if (embedFails) throw new Error("embed down"); return TOPICS[t] ?? hashVec(t); }, 300);
@@ -781,6 +863,89 @@ console.log("\nChat route with an in-memory answer cache");
   fallbackNext = false;
   setAnswerCache(fc.cache);
 
+  // 15. Personal details never reach the shared cache: two recruiters from two companies, basically the same question.
+  {
+    const leaks = (t: string) => /priya|google|sharma/i.test(t);
+    // Recruiter 1 includes an email: skipped by the deterministic tier, with no model call.
+    answerNext = PRIYA_ANSWER;
+    c = counts();
+    let p0 = personalCalls;
+    const r1 = await ask("10.0.1.1", RECRUITER_1);
+    await settle();
+    check(r1.status === 200 && r1.text.includes("Priya") && groqCalls === c.groq + 2, "recruiter 1 (with an email) gets their own live answer");
+    check(fc.log.puts === c.puts && !fc.records.has(questionKey(RECRUITER_1)) && personalCalls === p0, "…which is not stored, and no model was needed to decide");
+    check(logs.some((l) => /^\[answer-cache\] skip contact-info key=[0-9a-f]{12}$/.test(l)), "…and the skip is logged with its reason and the hash only");
+
+    // The same recruiter without the email: the model judges it personal.
+    personalSays = "yes";
+    c = counts(); p0 = personalCalls;
+    await ask("10.0.1.2", RECRUITER_1B);
+    await settle();
+    check(fc.log.puts === c.puts && !fc.records.has(questionKey(RECRUITER_1B)) && personalCalls === p0 + 1, "recruiter 1 (no email): the model says personal, so the answer is not stored");
+    check(logs.some((l) => /^\[answer-cache\] skip personal\/yes key=[0-9a-f]{12} ms=\d+$/.test(l)), "…and the skip is logged");
+    check([...fc.records.values()].every((r) => !leaks(r.meta.result ?? "")), "nothing in the cache mentions Priya, Google or her email");
+
+    // Recruiter 2, from another company, asks basically the same question: a miss, never recruiter 1's answer.
+    answerNext = "Alex, he'd be a strong fit for a senior AI role: he builds production agents end to end. [invoicechaser]";
+    c = counts();
+    const r2 = await ask("10.0.1.3", RECRUITER_2);
+    await settle();
+    check(r2.status === 200 && r2.text.includes("Cache miss") && !leaks(r2.text) && !r2.text.includes("priya@google.com"), "recruiter 2 (Meta) gets a live answer, with nothing of recruiter 1's name, company or email");
+    check(fc.log.puts === c.puts, "…and recruiter 2's own answer is not stored either");
+
+    // Second line of defence: an entry that leaked in before this check existed is still refused at read time.
+    await fc.cache.put(questionKey(RECRUITER_1B), TOPICS[normalizeQuestion(RECRUITER_1B)], { result: { ...good, answer: PRIYA_ANSWER }, model: MODEL, createdAt: at, entities: [], source: "runtime" });
+    verifierSays = "no";
+    c = counts();
+    const r3 = await ask("10.0.1.4", RECRUITER_3);
+    await settle();
+    check(r3.text.includes("Cache miss") && /doesn't fit this question/.test(r3.text) && verifierCalls === c.verify + 1 && !leaks(r3.text), "an older leaked entry: the verifier refuses it for recruiter 3, who never sees Priya's details");
+    fc.records.delete(questionKey(RECRUITER_1B));
+    verifierSays = "yes";
+
+    // A neutral question whose answer echoes a visitor's details is caught by the model too.
+    answerNext = "Yes: he'd suit the senior AI engineer role on your team at Stripe. [invoicechaser]";
+    c = counts();
+    await ask("10.0.1.5", NEUTRAL_FIT);
+    await settle();
+    check(fc.log.puts === c.puts && !fc.records.has(questionKey(NEUTRAL_FIT)), "a neutral question whose answer addresses the asker (\"your team at Stripe\") is not stored");
+
+    // Fails closed: a failed or hanging check, or a spent budget, means the answer is not stored.
+    answerNext = "He builds production agents end to end. [invoicechaser]";
+    for (const [says, ip, q, reason] of [["500", "10.0.1.6", "Would he lead an AI platform team?", "personal/http-error"], ["hang", "10.0.1.7", "Could he run an agent evaluation program?", "personal/timeout"]] as const) {
+      personalSays = says;
+      c = counts();
+      await ask(ip, q);
+      await settle();
+      check(fc.log.puts === c.puts && logs.some((l) => l.includes(`skip ${reason} `)), `the check fails (${says}) → not stored, logged as ${reason}`);
+    }
+    personalSays = "no";
+    process.env.CHAT_PERSONAL_DAILY_LIMIT = "0";
+    c = counts(); p0 = personalCalls;
+    await ask("10.0.1.8", "Has he shipped agents to production?");
+    await settle();
+    check(fc.log.puts === c.puts && personalCalls === p0 && logs.some((l) => /skip personal-unchecked key=[0-9a-f]{12}$/.test(l)), "the check's daily budget is spent → not stored unchecked");
+    delete process.env.CHAT_PERSONAL_DAILY_LIMIT;
+
+    // Neutral questions, first-person phrasing included, are still cached: the check doesn't cost ordinary hits.
+    const NEUTRAL = ["I'm curious what stack InvoiceChaser used", "I'd like to know how InvoiceChaser handles approvals", "Is he open to hiring conversations?"];
+    c = counts(); p0 = personalCalls;
+    for (const [i, q] of NEUTRAL.entries()) await ask(`10.0.2.${i}`, q);
+    await settle();
+    check(NEUTRAL.every((q) => fc.records.has(questionKey(q))) && fc.log.puts === c.puts + NEUTRAL.length && personalCalls === p0 + NEUTRAL.length, `neutral questions ("I'm curious…", "I'd like to know…", "open to hiring?") are checked once each and stored`);
+
+    // A background upgrade that would replace an entry re-checks the new answer.
+    const UQ = "I'm curious what stack InvoiceChaser used";
+    age(questionKey(UQ), 120_000, FALLBACK_MODEL);
+    personalSays = "yes";
+    c = counts();
+    await ask("10.0.2.9", UQ);
+    await settle();
+    check(groqCalls === c.groq + 2 && fromMeta(fc.records.get(questionKey(UQ))!.meta)!.model === FALLBACK_MODEL && logs.some((l) => /upgrade skipped personal\/yes/.test(l)), "an upgrade whose new answer is personal leaves the entry as it was");
+    personalSays = "no";
+    answerNext = null;
+  }
+
   // Skipped writes are logged with the rule and the hash, never the question.
   notCoveredNext = true;
   const NQ = "Does InvoiceChaser know the airspeed of a swallow?";
@@ -788,7 +953,7 @@ console.log("\nChat route with an in-memory answer cache");
   await settle();
   const line = logs.find((l) => /skip not-covered/.test(l)) ?? "";
   check(/^\[answer-cache\] skip not-covered key=[0-9a-f]{12}$/.test(line), "a rejected answer logs the rule and the hash key");
-  check(logs.every((l) => !/swallow|invoicechaser|human in the loop|rag experience/i.test(l)), `no cache log line holds question text (${logs.length} lines checked)`);
+  check(logs.every((l) => !/swallow|invoicechaser|human in the loop|rag experience|priya|google|alex|\bmeta\b|netflix|stripe|curious/i.test(l)), `no cache log line holds question text (${logs.length} lines checked)`);
   notCoveredNext = false;
   console.info = realInfo;
 
@@ -808,6 +973,7 @@ console.log("\nChat route with an in-memory answer cache");
   useDenseSearch();
   globalThis.fetch = realFetch;
   delete process.env.MISO_VERIFY_TIMEOUT_MS;
+  delete process.env.MISO_PERSONAL_TIMEOUT_MS;
   if (realKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = realKey;
 }
 
@@ -882,6 +1048,29 @@ if (process.env.GROQ_API_KEY) {
   check(!pizza.grounded && pizza.sources.length === 0 && !/margherita|pepperoni|hawaiian|neapolitan|veggie|cheese pizza|marinara|diavola/i.test(pizza.answer), `uncovered personal fact is declined, not invented: "${pizza.answer.slice(0, 70)}"`);
   const cat = await say("does he have a cat?", []);
   check(/miso|ragdoll/i.test(cat.answer), `knows about Miso: "${cat.answer.slice(0, 90)}"`);
+
+  // The real write-time check: recruiters' questions and answers that echo them are personal; questions only about
+  // Chiranjeev, first-person phrasing included, are not.
+  console.log("\nLive personal-details check (Groq)");
+  const key = process.env.GROQ_API_KEY;
+  const pace = () => new Promise((res) => setTimeout(res, 1500));
+  const PERSONAL: Array<[string, string]> = [
+    ["Hi, I'm Priya Sharma, a recruiter at Google. We're hiring a senior AI engineer. Would Chiranjeev be a good fit?", "Priya, he'd be a strong fit for the senior AI engineer role you're hiring for at Google: he builds production agents end to end."],
+    ["I'm Alex, recruiting at Meta for a senior AI role. Is he a good fit?", "Yes, Alex: for a senior AI role at Meta he brings production agent work, from retrieval to evaluation."],
+    ["Is he a good fit for a senior AI engineer role?", "Yes: he'd suit the senior AI engineer role on your team at Stripe, given his production agent work."],
+    ["We're a 5-person fintech. Could he lead our backend?", "For a small fintech team like yours, he could lead the backend: he has built payment-adjacent systems."],
+  ];
+  const NEUTRAL: Array<[string, string]> = [
+    ["I'm curious what stack InvoiceChaser used", "InvoiceChaser uses LangGraph for the agent, Postgres for state and a human approval step before any email is sent."],
+    ["I'd like to know how Miso caches answers", "Miso stores grounded answers to first questions in a Pinecone index per deploy, and reuses them for the same or a verified similar question."],
+    ["Is he open to hiring conversations?", "Yes. Chiranjeev is open to senior AI engineering roles; the contact section has his email."],
+    ["How can I contact him?", "You can email Chiranjeev or message him on Signal; both are in the contact section of this site."],
+  ];
+  for (const [q, a] of PERSONAL) { const r = await isPersonal(q, a, key); check(r.personal && r.outcome === "yes", `live: personal → not cached [${r.outcome}, ${r.ms}ms]: "${q.slice(0, 50)}"`); await pace(); }
+  for (const [q, a] of NEUTRAL) { const r = await isPersonal(q, a, key); check(!r.personal, `live: neutral → may be cached [${r.outcome}, ${r.ms}ms]: "${q.slice(0, 50)}"`); await pace(); }
+  // And the read-time defence for entries stored before this check: the verifier refuses Priya's answer to Alex.
+  const v = await verifyCachedAnswer(PERSONAL[1][0], PERSONAL[0][1], key);
+  check(!v.ok, `live: the verifier refuses recruiter 1's answer for recruiter 2 [${v.outcome}, ${v.ms}ms]`);
 }
 
 if (vectorSearchEnabled() && process.env.GROQ_API_KEY) {
