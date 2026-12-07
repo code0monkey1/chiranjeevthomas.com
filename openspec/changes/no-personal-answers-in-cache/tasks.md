@@ -9,4 +9,5 @@
 - [x] `npm run calibrate:personal` on the labelled questions (`evidence/calibration.md`)
 - [x] A cold connection's first check took 2,008 ms locally (then ~150 ms), past the verifier's 2 s limit: the check now has its own 6 s limit and one retry on a failed call. (The preview's unstored neutral question that prompted the look was skipped by the existing not-covered rule, not by this check.)
 - [x] Deploy preview: a recruiter's question is answered but not stored; a second recruiter misses; a neutral question is stored and a rewording hits; logs hold no question text
-- [ ] Production: the same checks
+- [x] Production (deploy 6b168f88, 2026-12-07): recruiter 1 and recruiter 2 answered live and skipped as `personal/yes` (141 and 167 ms), neither stored, neither saw the other's details; a neutral question stored, then an exact hit (182 ms) and a semantic hit (0.96, verified, 448 ms); no log line holds question text
+- [x] Case study updated (content/projects/miso-chat.md, cache-gates widget)
