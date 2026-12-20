@@ -6,6 +6,11 @@ tags: [ai-engineering, agents, llm]
 draft: false
 ---
 
+<figure class="loop-video">
+  <video src="/media/basic-agent-loop-video.mp4" poster="/media/basic-agent-loop-video-poster.jpg" controls playsinline preload="metadata" aria-label="A 32-second animation of the agent loop: the model decides, your code runs the tool, the result goes back into the messages, and the frameworks add layers around that same loop."></video>
+  <figcaption>The whole idea in 32 seconds, with sound.</figcaption>
+</figure>
+
 <figure class="diagram">
 <picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="/media/basic-agent-loop-static.svg">
