@@ -1,0 +1,46 @@
+name: Typecheck and chat evals
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# eval:chat syncs the PR's content into the "ci" Pinecone namespace before searching it,
+# so runs take turns instead of overwriting each other's vectors.
+concurrency:
+  group: eval-chat-pinecone-ci
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Pinecone only. GROQ_API_KEY is deliberately left unset: with it missing, every Groq path in
+      # eval:chat is mocked or skipped, so this job spends none of the daily Groq quota.
+      # Without the secret (e.g. a fork), the eval still runs in keyword-only mode.
+      PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
+      # CI's own namespace, kept apart from local dev ("local") and deploys ("production-…", "preview-…").
+      # Only chunks a PR changes are re-embedded.
+      PINECONE_NAMESPACE: ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # lib/precomputed.ts imports this generated file; --skip-llm writes it without calling Groq.
+      - name: Generate precomputed answers (no LLM)
+        run: npm run precompute:answers -- --skip-llm
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Chat evals
+        run: npm run eval:chat

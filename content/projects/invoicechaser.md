@@ -9,7 +9,7 @@ featured: true
 order: 1
 types: [ai-engineering, full-stack]
 tags: [agents, human-in-the-loop, mcp, langgraph]
-stack: [LangChain, LangGraph, Groq · Llama 3.3 70B, FastAPI, React 19, MCP, Tavily, Vercel]
+stack: [LangChain, LangGraph, Groq · gpt-oss-120b, FastAPI, React 19, MCP, Tavily, Vercel]
 links:
   demo: https://invoice-chaser-chi.vercel.app
   github: https://github.com/code0monkey1/invoice-dispute-agent
@@ -36,6 +36,8 @@ A `@wrap_model_call` middleware filters the tool list before every model call, a
 ## Architecture: one request, end to end
 
 <!-- widget:invoice-architecture -->
+
+Want the loop underneath, without a framework? [Read how I built one from scratch](/blog/basic-agent-from-scratch).
 
 ## Why it’s safe to let this agent near a client
 

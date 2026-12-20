@@ -4,7 +4,7 @@
   kind: ai
   items:
     - { name: LangGraph, used: "Typed agent state, Command updates and a checkpointer per invoice thread, so paused runs resume cleanly.", link: /projects/invoicechaser }
-    - { name: LangChain, used: "Agent runtime and middleware in InvoiceChaser; retrieval tooling in the agentic RAG assistant.", link: /projects/invoicechaser }
+    - { name: LangChain, used: "Agent runtime and middleware in InvoiceChaser.", link: /projects/invoicechaser }
     - { name: ReAct loops, used: "Reason → call a tool → observe → repeat, with the model choosing the next tool each turn.", link: /projects/invoicechaser }
     - { name: Tool / function calling, used: "8 agent tools in InvoiceChaser; retrieval exposed as a tool the model decides to call.", link: /projects/invoicechaser }
     - { name: Dynamic tool gating, used: "Middleware filters which tools the model can see at each escalation level.", link: /projects/invoicechaser }
@@ -16,15 +16,14 @@
     - { name: LLM product features, used: "Natural-language search turned into Elasticsearch queries, shipped to real users at Grabbit.", link: /projects/grabbit-llm-search }
     - { name: Prompt engineering, used: "Dynamic prompts that change tone by escalation level; grounded, cite-your-sources prompts for RAG.", link: /projects/invoicechaser }
     - { name: Structured output, used: "LLM output turned into structured Elasticsearch queries and typed agent state.", link: /projects/grabbit-llm-search }
-    - { name: Groq · Llama 3.3 70B, used: "Fast, low-cost inference behind InvoiceChaser, the RAG assistant and this site’s chat.", link: /projects/agentic-rag }
+    - { name: Groq · gpt-oss-120b, used: "Fast, low-cost inference behind InvoiceChaser and this site’s chat.", link: /projects/invoicechaser }
     - { name: Guardrails, used: "Least-privilege tools, approval gates and grounded-only answers.", link: /projects/invoicechaser }
 - title: Retrieval & RAG
   kind: ai
   items:
-    - { name: Agentic RAG, used: "The model decides when to retrieve instead of searching on every message.", link: /projects/agentic-rag }
-    - { name: Pinecone, used: "Serverless index with integrated llama-text-embed-v2 embeddings.", link: /projects/agentic-rag }
-    - { name: Reranking, used: "Retrieve 6, rerank with bge-reranker-v2-m3, keep the best 3.", link: /projects/agentic-rag }
-    - { name: Chunking & embeddings, used: "Recursive splitting at 500 characters with 100 overlap.", link: /projects/agentic-rag }
+    - { name: Agentic RAG, used: "The model decides when to retrieve instead of searching on every message.", link: /projects/miso-chat }
+    - { name: Pinecone, used: "Serverless index with integrated llama-text-embed-v2 embeddings.", link: /projects/miso-chat }
+    - { name: Chunking & embeddings, used: "Site content split into passages at each heading, embedded by Pinecone’s hosted llama-text-embed-v2.", link: /projects/miso-chat }
     - { name: Elasticsearch, used: "Product search that the LLM query layer sits on at Grabbit.", link: /projects/grabbit-llm-search }
     - { name: Web search (Tavily), used: "InvoiceChaser researches small-claims procedures at the legal escalation level.", link: /projects/invoicechaser }
 - title: Evals & observability
@@ -48,7 +47,7 @@
     - { name: Kotlin, used: "Part of the JVM backend stack." }
     - { name: Spring Boot, used: "REST services and the merchant platform backend at Grabbit.", link: "/#experience" }
     - { name: Python · FastAPI, used: "The API around the InvoiceChaser agent: chat, create, resume.", link: /projects/invoicechaser }
-    - { name: Node.js · Express, used: "RAG ingest and chat API; services at DevReferral.", link: /projects/agentic-rag }
+    - { name: Node.js · Express, used: "Services and APIs behind DevReferral.", link: /projects/devreferral }
     - { name: REST API design, used: "Swagger-spec APIs, merchant APIs and agent endpoints.", link: "/#experience" }
 - title: Data & messaging
   kind: fullstack
