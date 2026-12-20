@@ -120,7 +120,7 @@ async function complete(withTools = false) {
 
 Both model calls in a turn go through here. The only difference between them is `withTools`: when it's true, the tool schemas are spread into the request with `tool_choice: "auto"`, which leaves it to the model whether to call one. Temperature 0 keeps the choice as repeatable as the model allows, and replies are capped at 512 tokens.
 
-The repo asks for Llama 3.3 70B. This site's own chat moved off that model because Groq's free Developer plan no longer serves it, so if the call fails on a free key, the `model` string is the one line to change.
+The repo asks for Llama 3.3 70B. This site's own chat moved off that model because Groq's free plan no longer serves it, so if the call fails on a free key, the `model` string is the one line to change.
 
 ## The loop
 

@@ -6,7 +6,7 @@
     - { name: LangGraph, used: "Typed agent state, Command updates and a checkpointer per invoice thread, so paused runs resume cleanly.", link: /projects/invoicechaser }
     - { name: LangChain, used: "Agent runtime and middleware in InvoiceChaser.", link: /projects/invoicechaser }
     - { name: ReAct loops, used: "Reason → call a tool → observe → repeat, with the model choosing the next tool each turn.", link: /projects/invoicechaser }
-    - { name: Tool / function calling, used: "8 agent tools in InvoiceChaser; retrieval exposed as a tool the model decides to call.", link: /projects/invoicechaser }
+    - { name: Tool / function calling, used: "12 agent tools in InvoiceChaser, unlocked level by level.", link: /projects/invoicechaser }
     - { name: Dynamic tool gating, used: "Middleware filters which tools the model can see at each escalation level.", link: /projects/invoicechaser }
     - { name: Human-in-the-loop, used: "Every draft pauses for approve, edit or reject before anything is sent.", link: /projects/invoicechaser }
     - { name: MCP servers, used: "A FastMCP server exposes invoice data as tools, so real accounting systems can be swapped in.", link: /projects/invoicechaser }
@@ -14,7 +14,7 @@
   kind: ai
   items:
     - { name: LLM product features, used: "Natural-language search turned into Elasticsearch queries, shipped to real users at Grabbit.", link: /projects/grabbit-llm-search }
-    - { name: Prompt engineering, used: "Dynamic prompts that change tone by escalation level; grounded, cite-your-sources prompts for RAG.", link: /projects/invoicechaser }
+    - { name: Prompt engineering, used: "Grounded, cite-your-sources prompts in Miso; tone that changes by escalation level in InvoiceChaser.", link: /projects/miso-chat }
     - { name: Structured output, used: "LLM output turned into structured Elasticsearch queries and typed agent state.", link: /projects/grabbit-llm-search }
     - { name: Groq · gpt-oss-120b, used: "Fast, low-cost inference behind InvoiceChaser and this site’s chat.", link: /projects/invoicechaser }
     - { name: Guardrails, used: "Least-privilege tools, approval gates and grounded-only answers.", link: /projects/invoicechaser }

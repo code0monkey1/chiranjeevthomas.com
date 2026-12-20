@@ -61,7 +61,7 @@ Keyword search alone gets paraphrases wrong, which is why Miso runs both searche
 <source media="(prefers-reduced-motion: reduce)" srcset="/media/meaning-vs-keywords-static.svg">
 <img src="/media/meaning-vs-keywords.svg" alt="For a paraphrased question, keyword search ranks Contact and Profile first because they share the word 'based'; meaning search finds the RAG write-up, and an off-topic question returns nothing." loading="lazy">
 </picture>
-<figcaption>Real results from this site's index. <a href="/media/meaning-vs-keywords.svg">Open full size</a></figcaption>
+<figcaption>Real results from this site's index in November 2026, when it still held a separate agentic RAG project. <a href="/media/meaning-vs-keywords.svg">Open full size</a></figcaption>
 </figure>
 
 <figure class="diagram">
@@ -69,7 +69,7 @@ Keyword search alone gets paraphrases wrong, which is why Miso runs both searche
 <source media="(prefers-reduced-motion: reduce)" srcset="/media/rank-fusion-static.svg">
 <img src="/media/rank-fusion.svg" alt="Reciprocal rank fusion: the Pinecone and BM25 rankings merge, chunks both searches agree on take the top four, and keyword-only noise is dropped." loading="lazy">
 </picture>
-<figcaption>Rank fusion uses positions, not scores, because cosine similarity and BM25 live on different scales. <a href="/media/rank-fusion.svg">Open full size</a></figcaption>
+<figcaption>Rank fusion uses positions, not scores, because cosine similarity and BM25 live on different scales. Scores are from the same November 2026 index. <a href="/media/rank-fusion.svg">Open full size</a></figcaption>
 </figure>
 
 Each search returns its top 10. Every chunk then scores `Σ 1 / (60 + rank)` over the lists it appears in, and the top 4 go to the LLM. Chunks both searches agree on rise; noise from a single list sinks.
@@ -110,17 +110,17 @@ Whole documents dilute each embedding and cost almost twice the tokens. Small-to
 
 The Pinecone index uses integrated inference: the app sends text, and Pinecone embeds it with its hosted `llama-text-embed-v2` model, both when chunks are upserted and when a question is searched. No embedding model runs in the app, so the Netlify function only needs Pinecone's JavaScript client, with no model files or native binaries.
 
-Matches below **0.15** are dropped. Real matches on this index score about 0.2 to 0.35, while an off-topic question about his food preferences tops out at 0.12, so the chat says the topic isn't covered instead of quoting something unrelated. The floor doesn't apply to project-scoped searches.
+Matches below **0.15** are dropped. Real matches on this index score about 0.2 to 0.35, while an off-topic question about my food preferences tops out at 0.12, so the chat says the topic isn't covered instead of quoting something unrelated. The floor doesn't apply to project-scoped searches.
 
-Keyword search still matters: exact names ("InvoiceChaser") and questions about his current role, which BM25 maps onto the wording of the experience section, are where it is strongest. So every search runs both.
+Keyword search still matters: exact names ("InvoiceChaser") and questions about my current role, which BM25 maps onto the wording of the experience section, are where it is strongest. So every search runs both.
 
 ## Decisions I measured
 
 - **Local embeddings → Pinecone integrated inference.** I first ran `bge-small-en-v1.5` locally with transformers.js. It worked, but it needed a native ONNX runtime plus 34 MB of model files inside the Netlify function, and it ranked the hard paraphrases below the cut. Pinecone's hosted model is stronger, adds nothing to the bundle, and is free at this scale.
-- **No reranker.** Pinecone's hosted `bge-reranker-v2-m3` scored nearly every candidate close to zero and moved a question about his current role to the contact chunk. It made results worse, and the free tier allows only 500 reranks a month.
+- **No reranker.** Pinecone's hosted `bge-reranker-v2-m3` scored nearly every candidate close to zero and moved a question about my current role to the contact chunk. It made results worse, and the free tier allows only 500 reranks a month.
 - **Fusion weights don't matter here.** Weighting meaning 1.5 to 3 times over keywords changed none of the test outcomes, so plain reciprocal rank fusion stays.
 - **Let the agent rewrite queries.** For a vaguely worded question about watching what an AI agent does, meaning search alone ranks the observability project 4th. The agent rewrites it into a query that names observability, scopes the search to that project, and answers from it.
-- **Groq model.** Groq's free Developer plan no longer serves Llama 3.3 70B, so the agent uses `gpt-oss-120b`, which supports tool calling, with reasoning effort set to low.
+- **Groq model.** Groq's free plan no longer serves Llama 3.3 70B, so the agent uses `gpt-oss-120b`, which supports tool calling, with reasoning effort set to low.
 
 ## What you see while Miso works
 
@@ -197,7 +197,7 @@ Pick a kind of question to see which layers it touches and what it costs:
 
 Two details matter in production. The cache write runs after the response has finished, so saving an answer never delays it. And every cache step has a short timeout, with one limit of 3 seconds over the whole lookup: if the cache is slow or down, Miso answers live as before.
 
-That timeout exists because of a real failure. On the first deploy preview of the original exact-match cache, typed first questions hung for 30 seconds and returned 504s, while follow-ups (which skip the cache) worked: the store's client was waiting on a request that never finished. Now every cache call has its own timeout, so a hanging cache can only ever cost a second and a half. In production, Pinecone finds the same question in 52 to 73 ms, and a reworded one, including the verifier's check, in about 0.4 to 0.7 seconds.
+That timeout exists because of a real failure. On the first deploy preview of the original exact-match cache, typed first questions hung for 30 seconds and returned 504s, while follow-ups (which skip the cache) worked: the store's client was waiting on a request that never finished. Now every cache call has its own timeout, so a hanging cache costs at most 1.5 s per call and 3 s in all. In production, Pinecone finds the same question in 52 to 73 ms, and a reworded one, including the verifier's check, in about 0.4 to 0.7 seconds.
 
 Caching also froze a bug that had always been there. The first production build precomputed a bubble answer that showed raw citation markers like `[job‑grabbit]`: the model had written the ids with non-breaking hyphens, which the citation parser didn't recognise. Before caching, that answer would have been one visitor's bad luck. Precomputed, every visitor saw it. The parser now normalises Unicode hyphens, and an answer that still shows citation markers is never cached.
 
