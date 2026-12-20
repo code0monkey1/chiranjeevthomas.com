@@ -6,8 +6,8 @@ import { CloseIcon, MenuIcon } from "./Icons";
 
 const links = [
   { href: "/#work", label: "Projects" },
-  { href: "/#experience", label: "Experience" },
   { href: "/#skills", label: "Skills" },
+  { href: "/#experience", label: "Experience" },
   { href: "/blog", label: "Writing" },
 ];
 
