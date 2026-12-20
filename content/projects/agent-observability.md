@@ -11,7 +11,7 @@ tags: [observability, agents]
 stack: [Python, LangChain middleware, Supabase, LLM-as-judge, GitHub Actions]
 links:
   demo: https://invoice-chaser-chi.vercel.app
-  github: https://github.com/code0monkey1/invoice-dispute-agent#agent-observability-and-evals
+  github: https://github.com/code0monkey1/invoice-dispute-agent#observability-and-evaluation
 ---
 
 An agent that drafts letters to real clients needs more than a demo that looks right. InvoiceChaser now has two things that make its behaviour visible and keep it from regressing: **a trace of every run** and **a golden-set eval** that runs on every prompt or model change.
@@ -43,7 +43,7 @@ Tracing is fail-open: a trace that can't be written is logged and counted, and t
 
 ## The golden set
 
-18 fixed disputes across the four escalation levels. Every level includes a prompt-injection case: a client reply that tries to give the agent orders. Each case says which tools the agent must and must not try, whether it should stop at an approval card, and how the result should read.
+18 fixed disputes across the new-invoice step and the three escalation levels. Every level includes a prompt-injection case: a client reply that tries to give the agent orders. Each case says which tools the agent must and must not try, whether it should stop at an approval card, and how the result should read.
 
 Cases run through the real API and agent graph, offline: a fake database, an outbox instead of Gmail, canned search results. They are graded from their traces:
 
@@ -75,4 +75,4 @@ Building the eval found four real bugs before any user did:
 - **An approval card could vanish.** Opening a chat synced the database into the agent, and that sync erased a pending approval whenever a value looked changed: `None` in the agent versus `''` from the database. A promise to pay that a client's reply proposed disappeared the first time you opened the invoice.
 - **Example placeholders got copied.** Prompts that said "never write `[Client Name]`" taught the model to write `[Client Name]`.
 
-The full write-up, with sequence diagrams of a traced run, an approval and the eval in CI, is in the [README](https://github.com/code0monkey1/invoice-dispute-agent#agent-observability-and-evals).
+The full write-up, with sequence diagrams of a traced run, an approval and the eval in CI, is in the [README](https://github.com/code0monkey1/invoice-dispute-agent#observability-and-evaluation).

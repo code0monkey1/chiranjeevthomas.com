@@ -1,8 +1,8 @@
 ---
 title: InvoiceChaser — payment-recovery agent
 headline: An agent that escalates unpaid invoices — and never acts without you
-summary: Chases overdue invoices for freelancers through three escalation levels. Tools are gated per level, and nothing is sent without human approval.
-description: How I built InvoiceChaser, a LangGraph and LangChain agent that escalates unpaid invoices through three levels with dynamic tool gating, human-in-the-loop approval and an MCP invoice server.
+summary: Chases overdue invoices for freelancers, from a new-invoice step through three escalation levels. Tools are gated per level, and nothing is sent without human approval.
+description: How I built InvoiceChaser, a LangGraph and LangChain agent that takes unpaid invoices from a new-invoice step through three escalation levels, with dynamic tool gating, human-in-the-loop approval and an MCP invoice server.
 status: Live
 date: 2026-09-01
 featured: true

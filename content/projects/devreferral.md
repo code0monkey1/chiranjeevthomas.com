@@ -20,7 +20,7 @@ media:
   alt: "The DevReferral landing page: accelerate your dev career through tutorials, referrals and mock interviews, with GitHub sign-in"
 ---
 
-DevReferral (registered as ReferFee) simplifies career progression for software developers: upskill, connect, and get referred for developer roles at top tech companies, accelerating career growth. I built and ran it as the founding engineer for over six years.
+DevReferral (registered as ReferFee) helps developers grow their careers: upskill, connect, and get referred for developer roles at top tech companies. I built and ran it as the founding engineer for over six years.
 
 ## By the numbers
 

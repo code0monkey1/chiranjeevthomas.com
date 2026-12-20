@@ -164,6 +164,52 @@ li.badge { display: inline-flex; align-items: center; }
 /* White behind the cutout's transparent corners keeps the photo's own white background in both themes. */
 .hero-photo { margin: 0; background: #fff; clip-path: ellipse(50% 51% at 50% 50%); }
 .hero-photo img { width: 100%; height: auto; }
+/* The frame around the hero photo (see Hero.tsx): ink hairline, warm offset shape and one accent arc that draws in once, then
+   completes into a full circle while the photo is hovered. Under reduced motion the site-wide rule cancels the animation and
+   the transition, so the arc shows in place and hover completes the circle instantly. */
+.photo-frame { position: absolute; left: -5%; top: -5%; width: 110%; height: 110%; z-index: 1; overflow: visible; pointer-events: none; }
+.frame-fill { fill: color-mix(in srgb, var(--sand) 17%, transparent); }
+.frame-hair { fill: none; stroke: color-mix(in srgb, var(--ink) 22%, transparent); stroke-width: .3; }
+.frame-arc { fill: none; stroke: var(--sand); stroke-width: .9; stroke-linecap: round; stroke-dasharray: 27 73; animation: frame-draw 1.3s cubic-bezier(.2, .7, .2, 1) .3s backwards; }
+@keyframes frame-draw { from { stroke-dasharray: 0 100; } }
+/* Hovering the photo completes the arc into a full circle, drawing on round from where it ends; leaving draws it back. */
+.frame-arc { transition: stroke-dasharray .7s cubic-bezier(.4, 0, .2, 1); }
+.hero-photo-halo:hover .frame-arc { stroke-dasharray: 100 0; transition: stroke-dasharray .95s cubic-bezier(.2, .7, .2, 1); }
+
+/* The droplet halo around the hero photo (saved in components/HeroPhotoDroplets.tsx, not in use right now). Each is a glossy bead in
+   the accent: translucent body, lighter glow inside, darker crescent on one side, bright shine near the top.
+   Every colour is mixed from --sand. The layer sits behind the photo and no droplet reaches it. Reduced motion
+   shows the first frame, still. */
+.hero { overflow-x: clip; }
+.hero-photo-halo { position: relative; isolation: isolate; }
+.hero-photo-halo > .hero-photo { position: relative; z-index: 2; }
+/* 10% on each side, matching PAD in the component. */
+.halo-water { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; z-index: 1; overflow: visible; pointer-events: none; }
+.bead-glow { stop-color: color-mix(in srgb, var(--sand) 40%, #fff); stop-opacity: .9; }
+.bead-mid { stop-color: var(--sand); stop-opacity: .45; }
+.bead-body { stop-color: var(--sand); stop-opacity: .6; }
+.bead-edge { stop-color: color-mix(in srgb, var(--sand) 70%, #000); stop-opacity: .85; }
+.bead-shadow { fill: color-mix(in srgb, var(--sand) 55%, #000); opacity: .25; }
+.bead-shine { fill: color-mix(in srgb, var(--sand) 6%, #fff); opacity: .95; }
+.bead-glint { fill: color-mix(in srgb, var(--sand) 25%, #fff); opacity: .7; }
+
+/* Atoms circling the hero photo (components/HeroPhotoAtoms.tsx): a nucleus circle holding protons (deeper orange) and
+   neutrons (pale orange), electrons on tilted orbits. Every colour is --sand or a tint of it. Strokes keep a fixed
+   pixel width however far the atom is scaled. */
+.atom-halo { fill: color-mix(in srgb, var(--sand) 16%, transparent); stroke: color-mix(in srgb, var(--sand) 90%, transparent); stroke-width: 1.1; vector-effect: non-scaling-stroke; }
+.atom-orbit { fill: none; stroke: color-mix(in srgb, var(--sand) 80%, transparent); stroke-width: 0.9; vector-effect: non-scaling-stroke; }
+.atom-neutron { stroke: color-mix(in srgb, var(--sand) 70%, transparent); stroke-width: 0.8; vector-effect: non-scaling-stroke; }
+.proton-hi { stop-color: color-mix(in srgb, var(--sand) 45%, #fff); }
+.proton-lo { stop-color: color-mix(in srgb, var(--sand) 78%, #000); }
+.neutron-hi { stop-color: color-mix(in srgb, var(--sand) 8%, #fff); }
+.neutron-lo { stop-color: color-mix(in srgb, var(--sand) 48%, #fff); }
+.electron-hi { stop-color: color-mix(in srgb, var(--sand) 35%, #fff); }
+.electron-lo { stop-color: color-mix(in srgb, var(--sand) 55%, #000); }
+
+/* The planet orbiting the hero photo (components/HeroPhotoPlanet.tsx): one canvas behind the photo, one in front. */
+.planet-layer { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.planet-back { z-index: 1; }
+.planet-front { z-index: 3; }
 /* Ask Miso: the full chat sits inline, always open, directly under the hero.
    The hero already ends with breathing room, so the chat starts a little higher. */
 .hero + .miso-inline { padding-top: 24px; }
@@ -174,7 +220,8 @@ li.badge { display: inline-flex; align-items: center; }
   .hero-inner { padding: 28px 16px 48px; display: flex; flex-direction: column; gap: 24px; }
   .hero-text, .hero-aside { display: contents; }
   .hero-head { order: 1; }
-  .hero-photo { order: 2; width: min(100%, 360px); }
+  /* .hero-aside dissolves here, so the halo wrapper is the item that is ordered and sized. */
+  .hero-photo-halo { order: 2; width: min(100%, 360px); }
   .hero-body { order: 3; margin-top: 0; }
   .hero-title { gap: 8px; }
   .hero-status { margin-top: 14px; font-size: 13px; }

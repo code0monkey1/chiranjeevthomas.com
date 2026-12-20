@@ -3,7 +3,8 @@ import { useState } from "react";
 import { MisoWidget } from "./MisoWidgets";
 
 /* ---------- generic clickable pipeline ---------- */
-type Stage = { label: string; what: string; tech: string };
+/** `tech` is optional: a stage without confirmed details shows only what it does. */
+type Stage = { label: string; what: string; tech?: string };
 function Pipeline({ lanes, stages, initial }: { lanes: Array<{ name?: string; ids: string[] }>; stages: Record<string, Stage>; initial: string }) {
   const [sel, setSel] = useState(initial);
   const d = stages[sel];
@@ -25,7 +26,7 @@ function Pipeline({ lanes, stages, initial }: { lanes: Array<{ name?: string; id
       ))}
       <div className="detail" role="region" aria-live="polite" aria-label="Stage detail">
         <h3>{d.label}</h3>
-        <div><p>{d.what}</p><p className="tech-line">{d.tech}</p></div>
+        <div><p>{d.what}</p>{d.tech && <p className="tech-line">{d.tech}</p>}</div>
       </div>
     </div>
   );
@@ -127,8 +128,10 @@ function SearchExamples() {
 const SEARCH_STAGES: Record<string, Stage> = {
   app: { label: "Shopper’s request", what: "A free-text request from the React Native app or web portal.", tech: "React Native · React" },
   api: { label: "Search API", what: "The backend receives the request and decides whether it needs the LLM path.", tech: "Spring Boot on AWS" },
-  llm: { label: "LLM → structured query", what: "The LLM reads the request and produces a structured Elasticsearch query instead of free text.", tech: "[Model / provider] · prompt with field schema" },
-  guard: { label: "Validate", what: "The generated query is checked before it runs, so a bad generation never hits the index.", tech: "[Your validation: schema, allow-listed fields, fallback]" },
+  // Hidden until real details exist (restore as `tech`): "[Model / provider] · prompt with field schema"
+  llm: { label: "LLM → structured query", what: "The LLM reads the request and produces a structured Elasticsearch query instead of free text." },
+  // Hidden until real details exist (restore as `tech`): "[Your validation: schema, allow-listed fields, fallback]"
+  guard: { label: "Validate", what: "The generated query is checked before it runs, so a bad generation never hits the index." },
   es: { label: "Elasticsearch", what: "The validated query runs against the product catalogue.", tech: "Elasticsearch" },
   res: { label: "Results", what: "Ranked products come back to the app like any other search.", tech: "Same results UI as keyword search" },
 };
