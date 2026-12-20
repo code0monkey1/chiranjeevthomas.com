@@ -124,7 +124,7 @@ Keyword search still matters: exact names ("InvoiceChaser") and questions about 
 
 ## What you see while Miso works
 
-The chat opens from a one-line "Ask Miso" bar in a modal dialog, so it never pushes the projects down the page, and it stays mounted while closed, so reopening keeps the conversation. While an answer is being written, the chat card glows, Miso chases a mouse across the pending bubble with a live status line and timer, and the agent trace fills in step by step: each search, its meaning and keyword matches with their scores, the merged ranking, and the time to first words. Sources under each answer link to the page they came from.
+The chat sits open on the home page, inline directly under the hero, so asking Miso is the first thing a visitor can do. While an answer is being written, the chat card glows, Miso chases a mouse across the pending bubble with a live status line and timer, and the agent trace fills in step by step: each search, its meaning and keyword matches with their scores, the merged ranking, and the time to first words. Sources under each answer link to the page they came from.
 
 ## Why caching an agent's answers is harder than caching an API
 

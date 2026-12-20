@@ -30,7 +30,6 @@ import { experience } from "../lib/content";
 const CASES: Array<[string, string[]]> = [
   ["How does InvoiceChaser keep a human in the loop?", ["/projects/invoicechaser"]],
   ["What did he build at Grabbit with LLMs?", ["/projects/grabbit-llm-search"]],
-  ["Has he built a RAG pipeline with reranking?", ["/projects/agentic-rag"]],
   ["Where does he work now?", ["/#experience"]],
   ["How can I contact him?", ["mailto:"]],
   ["Does he know LangGraph?", ["/#skills", "/projects/invoicechaser"]],
@@ -40,7 +39,7 @@ const LIVE_CACHE_PAIR = ["How does InvoiceChaser keep a human in the loop?", "Ho
 // Paraphrases with almost no word overlap: keyword search misses these, embeddings must find them.
 const SEMANTIC_CASES: Array<[string, string[]]> = [
   ["How does he keep tabs on what an AI is doing behind the scenes?", ["/projects/agent-observability"]],
-  ["Does he understand meaning-based retrieval?", ["/projects/agentic-rag"]],
+  ["Has he made software that nudges people who haven't paid him?", ["/projects/invoicechaser"]],
 ];
 
 /** In-memory stand-in for a Pinecone namespace that records what was sent. */
@@ -135,7 +134,7 @@ console.log("\nContent: widget markers");
   try { checkWidgets("posts/example.md", "Intro\n\n<!-- widget:nope -->\n"); } catch (e) { msg = (e as Error).message; }
   check(msg.includes("posts/example.md") && msg.includes('"nope"'), `an unknown widget name fails with the file and name (${msg.slice(0, 60)}…)`);
   let ok = true;
-  try { checkWidgets("posts/example.md", "<!-- widget:rag-pipeline -->"); getProjects(); getPosts({ includeDrafts: true }); } catch { ok = false; }
+  try { checkWidgets("posts/example.md", "<!-- widget:invoice-architecture -->"); getProjects(); getPosts({ includeDrafts: true }); } catch { ok = false; }
   check(ok, "known widget names and all current content pass the check");
 }
 
@@ -1031,7 +1030,7 @@ if (process.env.GROQ_API_KEY) {
   check(caching.grounded && caching.sources.some((x) => x.href === MISO_PAGE), `"How does Miso cache answers?" cites the case study [${caching.sources.map((x) => x.href).join(", ")}]`);
   const down = await say("What happens to the chat if Pinecone goes down?", []);
   check(down.grounded && /keyword/i.test(down.answer), `"Pinecone down" answer describes the keyword fallback [${down.sources.map((x) => x.href).join(", ")}]: "${down.answer.slice(0, 80)}"`);
-  // Regression from production: "to Miso" + "Pinecone" made the model scope the search to the agentic-rag project.
+  // Regression from production: "to Miso" + "Pinecone" made the model scope the search to another project (the since-removed agentic-rag one).
   // Scoping to Miso's own project is fine; any other project is not.
   const miso = await say("What happens to Miso if Pinecone goes down?", []);
   const misoScoped = miso.trace.some((t) => t.kind === "tool" && /project: (?!miso-chat\b)/.test(t.label));

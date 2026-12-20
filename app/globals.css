@@ -164,75 +164,11 @@ li.badge { display: inline-flex; align-items: center; }
 /* White behind the cutout's transparent corners keeps the photo's own white background in both themes. */
 .hero-photo { margin: 0; background: #fff; clip-path: ellipse(50% 51% at 50% 50%); }
 .hero-photo img { width: 100%; height: auto; }
-/* The hero already ends with breathing room, so Projects can start a little higher. */
-.hero + .section { padding-top: 56px; }
+/* Ask Miso: the full chat sits inline, always open, directly under the hero.
+   The hero already ends with breathing room, so the chat starts a little higher. */
+.hero + .miso-inline { padding-top: 24px; }
+.miso-inline .chat { max-width: 1080px; margin: 0 auto; }
 
-/* Ask Miso: one bar in the hero; the full chat opens in a modal dialog over the page. */
-.miso-launcher { position: relative; cursor: pointer; width: 100%; min-height: 72px; display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface-tint); text-align: left; transition: border-color .2s; }
-.miso-launcher:hover { border-color: var(--sand); }
-.miso-launcher:focus-visible { border-radius: var(--radius); }
-.miso-launcher-orb {
-  position: absolute;
-  top: 0;
-  left: var(--radius);
-  width: 8px;
-  height: 8px;
-  translate: -50% -50%;
-  border-radius: 50%;
-  background: #ff9c4b;
-  box-shadow: 0 0 11px 2px rgba(255, 122, 34, .65);
-  pointer-events: none;
-}
-@supports (offset-path: inset(0 round 1px)) {
-  .miso-launcher-orb {
-    left: 0;
-    translate: none;
-    offset-path: inset(0 round var(--radius));
-    offset-rotate: 0deg;
-  }
-  .miso-launcher[data-motion] .miso-launcher-orb { animation: miso-launcher-orbit 4.6s linear .2s; }
-}
-@keyframes miso-launcher-orbit {
-  to { offset-distance: 100%; }
-}
-.miso-launcher-cat { flex: 0 0 40px; display: grid; place-items: center; }
-.miso-launcher[data-motion] .miso-launcher-cat { animation: miso-launcher-nudge .9s ease-in-out 1.15s; }
-@keyframes miso-launcher-nudge {
-  0%, 100% { transform: none; }
-  45%, 60% { transform: translateX(5px) rotate(9deg); }
-}
-.miso-launcher-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.miso-launcher-text strong { font-size: 17px; font-weight: 600; }
-.miso-launcher-text span { font-size: 15px; line-height: 1.4; color: var(--muted); }
-.miso-launcher-go { flex: 0 0 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-2); color: var(--ink-2); font-size: 18px; transition: transform .2s, background-color .2s, border-color .2s; }
-.miso-launcher:hover .miso-launcher-go { transform: translate(2px, -2px); background: var(--sand); border-color: var(--sand); color: var(--on-sand); }
-.miso-dialog { width: min(1080px, calc(100% - 48px)); max-width: none; max-height: calc(100dvh - 48px); margin: auto; padding: 0; border: 0; border-radius: 20px; background: transparent; overflow: auto; overscroll-behavior: contain; }
-.miso-dialog::backdrop { background: rgba(12, 10, 9, .45); }
-.miso-dialog[open] { animation: pop .3s cubic-bezier(.2,.7,.2,1) both; }
-.miso-dialog[data-preview]:not([open]) {
-  --miso-preview-scale: .8;
-  display: block;
-  position: fixed;
-  inset: 0;
-  z-index: 25;
-  height: fit-content;
-  max-height: calc(100dvh - 64px);
-  pointer-events: none;
-  animation: miso-dialog-preview 3.5s ease-in-out .6s both;
-}
-@keyframes miso-dialog-preview {
-  0%, 100% {
-    opacity: 0;
-    transform: translate(var(--miso-preview-x), var(--miso-preview-y)) perspective(900px) rotateX(-58deg) scale(.24);
-  }
-  20%, 77% { opacity: 1; transform: translate(0, 0) perspective(900px) rotateX(0deg) scale(var(--miso-preview-scale)); }
-}
-.miso-dialog .chat { box-shadow: 0 30px 80px rgba(12,10,9,.35); }
-/* The page behind the dialog keeps its scroll position and does not scroll underneath. */
-html.dialog-open { overflow: hidden; }
-
-/* The launcher column is narrow here, and the arrow is decoration. */
-@media (min-width: 641px) and (max-width: 960px) { .miso-launcher-go { display: none; } }
 @media (max-width: 640px) {
   /* Name first, then the photo, then the intro and actions. The wrappers dissolve so all four can be ordered. */
   .hero-inner { padding: 28px 16px 48px; display: flex; flex-direction: column; gap: 24px; }
@@ -240,20 +176,11 @@ html.dialog-open { overflow: hidden; }
   .hero-head { order: 1; }
   .hero-photo { order: 2; width: min(100%, 360px); }
   .hero-body { order: 3; margin-top: 0; }
-  .miso-launch { order: 4; }
   .hero-title { gap: 8px; }
   .hero-status { margin-top: 14px; font-size: 13px; }
   .hero .intro { font-size: 16px; line-height: 1.55; }
   .hero-actions { margin-top: 20px; }
   .hero-actions .btn { flex: 1 1 auto; justify-content: center; }
-  .miso-launcher { min-height: 68px; gap: 12px; padding: 10px 14px; }
-  .miso-launcher-text strong { font-size: 16px; }
-  .miso-launcher-text span { font-size: 14px; }
-  .miso-launcher-go { flex-basis: 36px; height: 36px; font-size: 16px; }
-  /* On phones the dialog takes the whole screen. */
-  .miso-dialog { width: 100%; max-height: none; height: 100dvh; border-radius: 0; }
-  .miso-dialog[data-preview]:not([open]) { --miso-preview-scale: .86; width: calc(100% - 24px); border-radius: 16px; }
-  .miso-dialog .chat { min-height: 100%; border-radius: 0; border: 0; }
 }
 
 /* ---------- projects ---------- */
@@ -558,6 +485,10 @@ html.dialog-open { overflow: hidden; }
 .prose table { width: 100%; border-collapse: collapse; font-size: 15px; display: block; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
 .prose th { text-align: left; background: var(--bg-2); padding: 12px 16px; font-weight: 600; white-space: nowrap; }
 .prose td { padding: 14px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+/* Inline media embedded in a case study (e.g. the DevReferral marketing clip). SVG diagrams use .diagram instead. */
+.prose figure:not(.diagram) { margin: 24px 0; }
+.prose figure:not(.diagram) video, .prose figure:not(.diagram) img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); background: var(--bg-2); }
+.prose figure:not(.diagram) figcaption { margin-top: 8px; font-size: 14px; color: var(--muted); }
 .article .prose { font-family: "Source Serif 4", Georgia, serif; font-size: 19px; line-height: 1.75; }
 .article .prose h2, .article .prose h3 { font-family: var(--font-sans); }
 .article-layout { display: flex; flex-wrap: wrap; gap: 56px; align-items: flex-start; }
@@ -737,7 +668,6 @@ html.dialog-open { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .miso-dialog[data-preview]:not([open]) { display: none; }
   /* No running: park the pair mid-track so the scene still reads. */
   .chase-pair { transform: translateX(70px); }
   /* Diagram steps start hidden and fade in by animation; show them statically. */

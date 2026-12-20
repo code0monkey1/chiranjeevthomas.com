@@ -1,7 +1,6 @@
 import Image from "next/image";
 import { site } from "@/lib/content";
 import { GitHubIcon, LinkedInIcon, MailIcon } from "./Icons";
-import { MisoLauncher } from "./chat/MisoLauncher";
 
 export function Hero() {
   return (
@@ -27,12 +26,10 @@ export function Hero() {
             </div>
           </div>
         </div>
-        {/* Miso is the cat in the photo, so the chat launcher sits directly under it. */}
         <div className="hero-aside">
           <figure className="hero-photo">
             <Image src={site.photo.src} alt={site.photo.alt} width={site.photo.width} height={site.photo.height} priority sizes="(max-width: 640px) min(100vw - 32px, 360px), clamp(280px, 38vw, 360px)" />
           </figure>
-          <MisoLauncher />
         </div>
       </div>
     </section>

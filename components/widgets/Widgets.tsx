@@ -88,7 +88,7 @@ const INVOICE_STAGES: Record<string, Stage> = {
   ui: { label: "React dashboard", what: "Invoice table, chat panel, escalation badge and the approval card that surfaces each interrupt.", tech: "React 19 · Vite · Tailwind v4 · Lucide" },
   api: { label: "FastAPI", what: "Chat, invoice creation and listing, and a resume endpoint that continues a paused run with the human decision.", tech: "POST /api/chat · POST /api/invoices · POST /api/invoices/{id}/resume · GET /api/invoices" },
   agent: { label: "LangChain agent + middleware", what: "Dynamic prompt sets tone per level, tool gating filters what the model sees, HITL middleware interrupts on draft tools.", tech: "@dynamic_prompt · @wrap_model_call · HumanInTheLoopMiddleware · context_schema" },
-  llm: { label: "Llama 3.3 70B on Groq", what: "Fast, low-cost inference with strong enough reasoning for multi-step tool use.", tech: "Groq API" },
+  llm: { label: "gpt-oss-120b on Groq", what: "Fast, low-cost inference with strong enough reasoning for multi-step tool use.", tech: "Groq API" },
   mcp: { label: "FastMCP invoice server", what: "Invoice data is exposed as MCP tools, so a real accounting system can replace the mock later.", tech: "src/mcp_server/invoice_server.py" },
   tavily: { label: "Tavily search", what: "At Level 3 the agent researches small-claims procedures on the web.", tech: "Tavily API" },
   state: { label: "Typed agent state", what: "Escalation level and invoice details live in a typed state schema; tools change it through Command updates.", tech: "InvoiceDisputeState(AgentState) · Command(update=…)" },
@@ -133,19 +133,6 @@ const SEARCH_STAGES: Record<string, Stage> = {
   res: { label: "Results", what: "Ranked products come back to the app like any other search.", tech: "Same results UI as keyword search" },
 };
 
-/* ---------- RAG ---------- */
-const RAG_STAGES: Record<string, Stage> = {
-  load: { label: "Upload & parse", what: "A PDF or text file is uploaded from the chat UI and parsed to text, keeping its source for display later.", tech: "POST /api/ingest · Multer (≈10 MB cap) · LangChain PDFLoader" },
-  chunk: { label: "Chunk", what: "Text is split into overlapping chunks small enough to retrieve precisely.", tech: "RecursiveCharacterTextSplitter · 500 chars / 100 overlap" },
-  embed: { label: "Embed", what: "Pinecone embeds each chunk itself, so there is no separate embedding service.", tech: "Pinecone integrated embeddings · llama-text-embed-v2 · 1024-d" },
-  store: { label: "Index in Pinecone", what: "Chunks are upserted to a serverless index with cosine similarity.", tech: "rag-embedded-index · AWS us-east-1" },
-  ask: { label: "User question", what: "The question arrives with a session id, so follow-up questions keep their context.", tech: "POST /api/chat · session memory" },
-  retrieve: { label: "LLM calls rag_search", what: "The model decides whether the question needs the documents. If so, it calls the retrieval tool, which pulls the 6 most similar chunks.", tech: "Tool calling · Pinecone semantic search · topK 6" },
-  rerank: { label: "Rerank to top 3", what: "A cross-encoder reranker re-scores the 6 candidates and keeps the best 3 for the prompt.", tech: "bge-reranker-v2-m3 · topN 3 · ~200 ms search + rerank" },
-  generate: { label: "Generate with Groq", what: "The LLM writes the answer from the reranked context.", tech: "Llama 3.3 70B on Groq · ~1–3 s" },
-  cite: { label: "Answer + sources", what: "The response carries which tools ran and the passages used, and the UI shows them next to the answer.", tech: "toolsUsed · context → UI" },
-};
-
 export function Widget({ name }: { name: string }) {
   switch (name) {
     case "tool-gating": return <ToolGating />;
@@ -153,7 +140,6 @@ export function Widget({ name }: { name: string }) {
     case "invoice-architecture": return <Pipeline initial="agent" stages={INVOICE_STAGES} lanes={[{ name: "Request path", ids: ["ui", "api", "agent", "llm"] }, { name: "Tools & state", ids: ["mcp", "tavily", "state", "ckpt"] }]} />;
     case "search-examples": return <SearchExamples />;
     case "search-pipeline": return <Pipeline initial="llm" stages={SEARCH_STAGES} lanes={[{ ids: ["app", "api", "llm", "guard", "es", "res"] }]} />;
-    case "rag-pipeline": return <Pipeline initial="retrieve" stages={RAG_STAGES} lanes={[{ name: "Ingestion (offline)", ids: ["load", "chunk", "embed", "store"] }, { name: "Query (per request)", ids: ["ask", "retrieve", "rerank", "generate", "cite"] }]} />;
     default: return <MisoWidget name={name} />;
   }
 }

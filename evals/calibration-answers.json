@@ -12,13 +12,13 @@
     "createdAt": "2026-12-06T17:46:00.573Z"
   },
   "What's his experience with RAG?": {
-    "answer": "Chiranjeev built an open-source, agentic RAG chatbot that lets users upload PDFs and chat with the documents. The system decides when to retrieve, reranks results with a bge-reranker, and cites sources in every answer. It uses LangChain, Pinecone embeddings, a hybrid keyword-plus-vector search, and Llama 3.3 70B on Groq, delivering ~1-3 s responses with streaming. He also added features like query logs, tracing, authentication, and a UI that shows exactly which passages were used.",
+    "answer": "Chiranjeev built Miso, the retrieval-augmented agent that answers questions on this site. The model decides whether a question needs a search, then runs meaning search with Pinecone's hosted llama-text-embed-v2 embeddings alongside a BM25 keyword index, merges the two rankings with reciprocal rank fusion, and answers from the top passages with source links, dropping any citation the search never returned. First questions are kept in a verified semantic cache, so a reworded question can be served by meaning once a small model confirms the stored answer fits. At Grabbit he also shipped an LLM layer that turns natural-language shopper requests into Elasticsearch queries.",
     "model": "openai/gpt-oss-120b",
     "cacheSkip": null,
     "createdAt": "2026-12-06T17:46:29.440Z"
   },
   "What has he shipped with LLMs in production?": {
-    "answer": "- He shipped a conversational product-search feature at Grabbit, where an LLM translates natural-language shopper requests into validated Elasticsearch queries for a 14 000+-user delivery platform【grabbit-llm-search】【job-grabbit】  \n- He also deployed LLM-powered components (Groq · Llama 3.3 70B) behind InvoiceChaser, the RAG assistant that powers this site’s chat, delivering real-time, guarded answers to users【skills-llms-prompting】",
+    "answer": "- He shipped a conversational product-search feature at Grabbit, where an LLM translates natural-language shopper requests into validated Elasticsearch queries for a 14 000+-user delivery platform【grabbit-llm-search】【job-grabbit】  \n- He also built InvoiceChaser, a payment-recovery agent that pauses for approval before anything is sent, and Miso, the assistant that powers this site’s chat, both running on Groq’s gpt-oss-120b【skills-llms-prompting】",
     "model": "openai/gpt-oss-120b",
     "cacheSkip": null,
     "createdAt": "2026-12-06T17:46:57.584Z"
@@ -42,7 +42,7 @@
     "createdAt": "2026-12-06T17:48:20.272Z"
   },
   "What tech stack does InvoiceChaser use?": {
-    "answer": "InvoiceChaser is built with a modern AI-first stack: LangChain and LangGraph for the agent logic, Groq (Llama 3.3 70B) for LLM inference, FastAPI for the backend API, React 19 for the frontend, an MCP server for invoice data, Tavily for search, and it’s deployed on Vercel.",
+    "answer": "InvoiceChaser is built with a modern AI-first stack: LangChain and LangGraph for the agent logic, Groq (gpt-oss-120b) for LLM inference, FastAPI for the backend API, React 19 for the frontend, an MCP server for invoice data, Tavily for search, and it’s deployed on Vercel.",
     "model": "openai/gpt-oss-120b",
     "cacheSkip": null,
     "createdAt": "2026-12-06T17:48:47.817Z"
@@ -72,7 +72,7 @@
     "createdAt": "2026-12-06T17:50:38.182Z"
   },
   "I'm hiring at Stripe for a senior AI engineer role. Is he a fit?": {
-    "answer": "Chiranjeev Thomas is a senior full-stack engineer with 7+ years of experience who now focuses on AI-enabled applications-building React and Python agents with LangGraph/LangChain, RAG pipelines, human-in-the-loop safeguards, and production-grade observability and evals. His portfolio includes multiple AI-centric projects (InvoiceChaser, agent observability, conversational product search, Miso, agentic-RAG) that demonstrate end-to-end design, deployment and scaling of LLM-driven systems. This background aligns well with a senior AI engineer role at Stripe.  \n\nIf you’d like to discuss specifics, you can reach him at chiranjeevwork@gmail.com.",
+    "answer": "Chiranjeev Thomas is a senior full-stack engineer with 7+ years of experience who now focuses on AI-enabled applications-building React and Python agents with LangGraph/LangChain, RAG pipelines, human-in-the-loop safeguards, and production-grade observability and evals. His portfolio includes multiple AI-centric projects (InvoiceChaser, agent observability, conversational product search, Miso) that demonstrate end-to-end design, deployment and scaling of LLM-driven systems. This background aligns well with a senior AI engineer role at Stripe.  \n\nIf you’d like to discuss specifics, you can reach him at chiranjeevwork@gmail.com.",
     "model": "openai/gpt-oss-120b",
     "cacheSkip": null,
     "createdAt": "2026-12-06T18:03:44.753Z"
@@ -84,7 +84,7 @@
     "createdAt": "2026-12-06T18:04:12.894Z"
   },
   "Hi, I'm Priya, a recruiter at Google. What's his experience with LLM agents?": {
-    "answer": "Chiranjeev has 7+ years as a senior full-stack engineer focused on agentic applications. He builds React and Python agents with LangGraph and LangChain, adds tracing, evals and human-in-the-loop safeguards, and ships LLM-driven features to real users-RAG pipelines, multi-step agents and approval gates. His work includes the InvoiceChaser payment-recovery agent, the Grabbit conversational product-search LLM, the Miso chat assistant on this site, and an open-source agentic RAG document Q&A system. All these projects demonstrate hands-on experience designing, implementing and monitoring LLM agents in production.",
+    "answer": "Chiranjeev has 7+ years as a senior full-stack engineer focused on agentic applications. He builds React and Python agents with LangGraph and LangChain, adds tracing, evals and human-in-the-loop safeguards, and ships LLM-driven features to real users-RAG pipelines, multi-step agents and approval gates. His work includes the InvoiceChaser payment-recovery agent, the Grabbit conversational product-search LLM, and the Miso chat assistant on this site. All these projects demonstrate hands-on experience designing, implementing and monitoring LLM agents in production.",
     "model": "openai/gpt-oss-120b",
     "cacheSkip": null,
     "createdAt": "2026-12-06T18:04:40.941Z"
