@@ -1,8 +1,11 @@
-import { site, type Post, type Project } from "@/lib/content";
+import { experience, site, type Post, type Project } from "@/lib/content";
 
 export function JsonLd({ data }: { data: object }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;
 }
+
+const employer = experience.find((j) => j.end === "present");
+const person = { "@id": `${site.url}/#person` };
 
 export const personLd = () => ({
   "@context": "https://schema.org",
@@ -14,8 +17,30 @@ export const personLd = () => ({
   jobTitle: site.jobTitle,
   email: `mailto:${site.email}`,
   address: { "@type": "PostalAddress", addressLocality: "Bengaluru", addressCountry: "IN" },
+  ...(employer ? { worksFor: { "@type": "Organization", name: employer.company } } : {}),
   knowsAbout: site.knowsAbout,
   sameAs: [site.socials.github, site.socials.linkedin, site.socials.medium].filter(Boolean),
+});
+
+export const websiteLd = () => ({
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "@id": `${site.url}/#website`,
+  name: site.name,
+  url: site.url,
+  description: site.description,
+  inLanguage: "en",
+  publisher: person,
+});
+
+export const profilePageLd = () => ({
+  "@context": "https://schema.org",
+  "@type": "ProfilePage",
+  "@id": `${site.url}/#profile`,
+  name: site.title,
+  url: site.url,
+  isPartOf: { "@id": `${site.url}/#website` },
+  mainEntity: { ...person, "@type": "Person", name: site.name },
 });
 
 export const postLd = (p: Post) => ({
@@ -28,13 +53,14 @@ export const postLd = (p: Post) => ({
   url: `${site.url}/blog/${p.slug}`,
   mainEntityOfPage: `${site.url}/blog/${p.slug}`,
   author: { "@id": `${site.url}/#person`, "@type": "Person", name: site.name, url: site.url },
-  image: `${site.url}/blog/${p.slug}/opengraph-image`,
+  image: `${site.url}/opengraph-image`,
   keywords: p.tags.join(", "),
 });
 
 export const projectLd = (p: Project) => ({
   "@context": "https://schema.org",
-  "@type": "CreativeWork",
+  // codeRepository is only valid on SoftwareSourceCode.
+  "@type": p.links.github ? "SoftwareSourceCode" : "CreativeWork",
   name: p.title,
   headline: p.headline,
   description: p.description,

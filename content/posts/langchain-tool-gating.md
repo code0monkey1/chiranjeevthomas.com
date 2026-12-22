@@ -1,6 +1,8 @@
 ---
 title: Your agent shouldn’t know about tools it can’t use yet
 description: State-based tool gating in LangChain — how InvoiceChaser keeps a debt-collection agent polite until escalation is earned, by changing what the model can see, and refusing any call its level doesn’t allow.
+seoTitle: "Dynamic tool gating in LangChain agents"
+seoDescription: "How InvoiceChaser uses LangChain middleware to hide tools from the model until a dispute escalates, and refuses calls its current level doesn’t allow."
 date: 2026-10-20
 updated: 2026-12-20
 tags: [ai-engineering, agents, langgraph]

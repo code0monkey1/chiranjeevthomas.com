@@ -11,7 +11,7 @@ export function Contact() {
           <div>
             <h2 id="contact-title">Hiring for an agentic applications role?</h2>
             <p>
-              I’m a senior full-stack engineer who ships LLM features to production, and I’m {site.availability.toLowerCase()}.
+              I’m a senior full-stack software engineer who ships LLM features to production, and I’m {site.availability.toLowerCase()}.
               Email me, or <a href="#ask-miso">ask Miso</a> anything about my work first.
             </p>
           </div>

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getPosts, getProjects, site, tags, usedTags } from "@/lib/content";
+import { getPosts, getProjects, indexableTags, site, tags, usedTags } from "@/lib/content";
+import { pageMetadata } from "@/lib/seo";
 import { ProjectCard } from "@/components/ProjectCard";
 
 export const dynamicParams = false;
@@ -12,8 +13,12 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ tag: string }> }): Promise<Metadata> {
   const t = tags[(await params).tag];
   if (!t) return {};
-  const title = `${t.label} projects`;
-  return { title, description: `${t.description} Projects and writing by ${site.name}.`, alternates: { canonical: `/projects/tag/${t.slug}` } };
+  return pageMetadata({
+    title: `${t.label} projects`,
+    description: `${t.description} Projects and writing by ${site.name}.`,
+    path: `/projects/tag/${t.slug}`,
+    noindex: !indexableTags().includes(t.slug),
+  });
 }
 
 export default async function TagPage({ params }: { params: Promise<{ tag: string }> }) {
@@ -27,7 +32,7 @@ export default async function TagPage({ params }: { params: Promise<{ tag: strin
       <header className="page-head">
         <Link href="/#work" className="back">← All projects</Link>
         <h1>{t.label} projects</h1>
-        <p className="lede">{t.description} Built by {site.name}, {site.jobTitle.toLowerCase()}.</p>
+        <p className="lede">{t.description} Built by {site.name}, {site.jobTitle}.</p>
       </header>
       <div className="project-grid" style={{ marginTop: 32 }}>
         {projects.map((p) => (

@@ -1,6 +1,8 @@
 ---
 title: "An AI agent is a loop: building one from scratch in 148 lines"
 description: A walk-through of basic-agent, a framework-free agent in plain Node.js — an LLM on Groq, five tools including Tavily web search, and the tool-calling loop that ties them together.
+seoTitle: "Build an AI agent from scratch in Node.js"
+seoDescription: "Build an AI agent from scratch in plain Node.js: an LLM on Groq, five tools including web search, and the tool-calling loop that ties them together."
 date: 2026-12-20
 tags: [ai-engineering, agents, llm]
 draft: false

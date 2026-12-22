@@ -3,6 +3,8 @@ title: Miso — the agent on this site
 headline: A free-tier RAG agent that answers in two seconds, cites every claim and never serves a stale answer
 summary: Miso is the chat on this site. It searches by meaning and by keyword, answers only from what it found, shows its work in a live trace, and caches answers per deploy, so a repeated or reworded question skips the agent.
 description: How I built Miso, the tool-calling RAG agent on this site. It covers hybrid search with rank fusion, grounded citations, chunking, a verified semantic answer cache that never stores a visitor's details, per-version vector namespaces, evals, the failure modes, and the decisions I measured along the way.
+seoTitle: "Building a RAG agent with hybrid search"
+seoDescription: "How I built Miso, a tool-calling RAG agent: hybrid search with rank fusion, grounded citations, a verified semantic cache, agent traces and evals."
 status: Live
 date: 2026-10-21
 order: 4

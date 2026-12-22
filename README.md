@@ -1,6 +1,6 @@
 # chiranjeevthomas.com
 
-Portfolio of Chiranjeev Thomas, senior full-stack engineer building agentic AI products. It holds case studies, writing, and **Miso**: a tool-calling RAG agent that answers recruiters' questions about the portfolio, cites where each answer came from, and shows its reasoning live in an agent trace.
+Portfolio of Chiranjeev Thomas, senior full-stack software engineer building agentic applications. It holds case studies, writing, and **Miso**: a tool-calling RAG agent that answers recruiters' questions about the portfolio, cites where each answer came from, and shows its reasoning live in an agent trace.
 
 Next.js 15 (App Router, TypeScript) on Netlify · Groq (`gpt-oss-120b`) for the agent · Pinecone integrated inference (`llama-text-embed-v2`) for semantic search and a verified semantic answer cache · a local BM25 index for keywords.
 
@@ -228,7 +228,9 @@ Create `content/projects/my-project.md`:
 title: My project — what it does
 headline: One-line promise shown at the top of the case study
 summary: Two sentences for the project card.
-description: SEO description (about 150 characters).
+description: What the project is, for Miso and as the default search description.
+seoTitle: Search title    # optional; replaces title in search results and share previews
+seoDescription: ...      # optional; use when description is over about 155 characters
 status: Live            # Live · Open source · In progress · At Grabbit · SaaS product
 date: 2026-11-01
 order: 6                # lower shows first
@@ -265,7 +267,7 @@ Create `content/posts/my-post.md` with `title`, `description`, `date`, `tags` (u
 
 ## SEO
 
-Per-page metadata and canonical URLs, Open Graph images, JSON-LD (Person, BlogPosting, CreativeWork, BreadcrumbList), `sitemap.xml`, `robots.txt`, `rss.xml`, tag landing pages at `/projects/tag/<tag>`, and 301 redirects from the old Google Sites paths (`next.config.ts`).
+Per-page metadata and canonical URLs, Open Graph images, JSON-LD (WebSite, ProfilePage, Person, BlogPosting, SoftwareSourceCode, CreativeWork, BreadcrumbList), `sitemap.xml`, `robots.txt`, `rss.xml`, tag landing pages at `/projects/tag/<tag>`, and 301 redirects from the old Google Sites paths (`next.config.ts`).
 
 ## Deploy (Netlify)
 
