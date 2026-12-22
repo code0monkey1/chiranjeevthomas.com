@@ -12,7 +12,7 @@ export type CardProject = {
   caseStudy: boolean;
   stack: string[];
   links: { demo?: string; github?: string; howNote?: string; demoNote?: string; githubNote?: string };
-  media?: { video: string; poster: string; alt: string };
+  media?: { video: string; poster: string; alt: string; pageOnly?: boolean };
 };
 
 /** Notes explain a missing link ("code is private"); "coming soon" says nothing useful, so it's dropped. */
@@ -21,7 +21,7 @@ const note = (label: string, text?: string) => (text && !/coming soon/i.test(tex
 export function ProjectCard({ p, wide = false }: { p: CardProject; wide?: boolean }) {
   const how = p.caseStudy ? `/projects/${p.slug}` : undefined;
   const notes = [!p.links.demo && note("Demo:", p.links.demoNote), !p.links.github && note("Code:", p.links.githubNote)].filter(Boolean);
-  const media = p.media ? (
+  const media = p.media && !p.media.pageOnly ? (
     <DemoVideo src={p.media.video} poster={p.media.poster} alt={p.media.alt} />
   ) : hasDiagram(p.slug) ? (
     <ProjectDiagram slug={p.slug} />

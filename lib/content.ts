@@ -78,7 +78,16 @@ const ProjectSchema = z.object({
       githubNote: z.string().optional(),
     })
     .default({}),
-  media: z.object({ video: z.string(), poster: z.string(), alt: z.string() }).optional(),
+  media: z
+    .object({
+      video: z.string(),
+      poster: z.string(),
+      alt: z.string(),
+      caption: z.string().optional(),
+      /** Show the video on the project page only; cards keep the project's diagram. */
+      pageOnly: z.boolean().default(false),
+    })
+    .optional(),
 });
 export type Project = z.infer<typeof ProjectSchema> & { slug: string; body: string; allTags: string[] };
 

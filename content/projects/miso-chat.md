@@ -14,6 +14,12 @@ stack: [Next.js 15, Groq · gpt-oss-120b, Pinecone integrated inference, BM25, s
 links:
   demo: https://www.chiranjeevthomas.com/#ask-miso
   github: https://github.com/code0monkey1/chiranjeevthomas.com
+media:
+  video: /media/miso-film-v1.mp4
+  poster: /media/miso-film-v1-poster.jpg
+  alt: "A 19-second animation: Miso, a blue-eyed Ragdoll cat, wakes on a floating island, hears the question “Is he a fit for a senior AI role?”, taps three crystals that show Chiranjeev's experience, and cuddles up to his portrait"
+  caption: "Meet Miso. Turn the sound on to hear her."
+  pageOnly: true
 ---
 
 Miso is the chat on this site: a tool-calling RAG agent that answers questions about my work and cites where each answer came from. This page covers how I built it, and the unglamorous part of running it: what each answer costs, how I cached answers without ever serving a stale one, and a deploy bug that caching made impossible to ignore.

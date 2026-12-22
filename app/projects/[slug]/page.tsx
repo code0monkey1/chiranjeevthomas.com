@@ -53,7 +53,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
       {p.media && (
         <figure className="media-hero">
           <DemoVideo src={p.media.video} poster={p.media.poster} alt={p.media.alt} controls />
-          <figcaption className="kicker" style={{ marginTop: 10 }}>The live app in action.</figcaption>
+          <figcaption className="kicker" style={{ marginTop: 10 }}>{p.media.caption ?? "The live app in action."}</figcaption>
         </figure>
       )}
 
