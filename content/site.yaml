@@ -1,14 +1,19 @@
 # Site-wide facts. Used by the layout, SEO tags, structured data and the chat agent.
 name: Chiranjeev Thomas
 url: https://www.chiranjeevthomas.com
-jobTitle: Senior Full-Stack Engineer, Agentic Applications
-title: Chiranjeev Thomas — Senior Full-Stack Engineer, Agentic Applications
+jobTitle: Senior Full-Stack Software Engineer, Agentic Applications
+title: Chiranjeev Thomas — Senior Software Engineer, Agentic Applications
+# Shown under the title in search results; keep it under about 155 characters.
 description: >-
-  Senior full-stack engineer with 7+ years of experience. I build React and Python agents with
+  Senior full-stack software engineer and AI engineer in Bengaluru. I build production AI agents and LLM apps
+  with React, Python, LangGraph and LangChain.
+# The longer version, which Miso (the chat agent) answers from.
+about: >-
+  Senior full-stack software engineer and AI engineer with 7+ years of experience. I build React and Python agents with
   LangGraph and LangChain, with tracing and evals, and ship LLM features to real users: RAG pipelines,
   MCP servers and human-in-the-loop safeguards.
 intro: >-
-  I design and ship LLM agents end to end: a React front end, agent logic in Python with LangGraph, tools and APIs behind
+  I work as an AI application engineer, designing and shipping LLM agents end to end: a React front end, agent logic in Python with LangGraph, tools and APIs behind
   it, and tracing and evals so they stay reliable in production. My LLM search runs live for 14,000+ users at Grabbit.
 location: Bengaluru, India
 email: chiranjeevwork@gmail.com
@@ -24,7 +29,12 @@ socials:
   linkedin: https://www.linkedin.com/in/chiranjeevthomas/
   medium: https://medium.com/@chiranjeevthomas
 knowsAbout:
+  - Agentic applications
   - Agentic AI
+  - AI agents
+  - LLM orchestration
+  - Prompt engineering
+  - AI agent observability
   - LangGraph
   - LangChain
   - Retrieval-augmented generation

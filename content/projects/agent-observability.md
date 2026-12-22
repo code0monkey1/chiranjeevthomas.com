@@ -3,6 +3,8 @@ title: Agent observability & evals for InvoiceChaser
 headline: Tracing and evaluating an agent before every prompt change
 summary: Every InvoiceChaser agent run is traced step by step, and a golden set of 18 disputes grades tool choice, approvals and tone in CI on every prompt or model change. Building it found four real bugs.
 description: Per-step tracing of the InvoiceChaser agent and a golden-set evaluation suite that runs in CI, so prompt and model changes are checked before they ship. What gets traced, how cases are graded, the results and the bugs it found.
+seoTitle: "AI agent observability and evals"
+seoDescription: "Observability for a LangChain agent: per-step tracing and a golden-set eval suite in CI that checks every prompt and model change before it ships."
 status: Live
 date: 2026-11-07
 order: 2

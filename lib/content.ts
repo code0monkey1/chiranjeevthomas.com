@@ -15,6 +15,7 @@ const SiteSchema = z.object({
   jobTitle: z.string(),
   title: z.string(),
   description: z.string(),
+  about: z.string(),
   intro: z.string(),
   location: z.string(),
   email: z.string().email(),
@@ -49,12 +50,16 @@ function checkTags(where: string, list: string[]) {
   }
 }
 
+/** Optional wording for search results and share previews only; cards, headings and Miso use title and description. */
+const SeoFields = { seoTitle: z.string().optional(), seoDescription: z.string().optional() };
+
 /* ---------- projects ---------- */
 const ProjectSchema = z.object({
   title: z.string(),
   headline: z.string(),
   summary: z.string(),
   description: z.string(),
+  ...SeoFields,
   status: z.string(),
   date: z.coerce.date(),
   featured: z.boolean().default(false),
@@ -115,6 +120,7 @@ export const getProject = (slug: string) => getProjects().find((p) => p.slug ===
 const PostSchema = z.object({
   title: z.string(),
   description: z.string(),
+  ...SeoFields,
   date: z.coerce.date(),
   updated: z.coerce.date().optional(),
   tags: z.array(z.string()).default([]),
@@ -184,4 +190,9 @@ export function usedTags(kind: "projects" | "posts" | "all" = "all") {
   if (kind !== "posts") getProjects().forEach((p) => p.allTags.forEach((t) => set.add(t)));
   if (kind !== "projects") getPosts().forEach((p) => p.tags.forEach((t) => set.add(t)));
   return Array.from(set);
+}
+/** Tags with two or more items. A tag page with a single item only repeats that item, so search engines skip it. */
+export function indexableTags() {
+  const all = [...getProjects().map((p) => p.allTags), ...getPosts().map((p) => p.tags)].flat();
+  return usedTags().filter((t) => all.filter((x) => x === t).length > 1);
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatDate, getPost, getPosts, getProject, site, tags } from "@/lib/content";
+import { pageMetadata } from "@/lib/seo";
 import { headings, renderMarkdown, splitWidgets } from "@/lib/markdown";
 import { Widget } from "@/components/widgets/Widgets";
 import { JsonLd, breadcrumbLd, postLd } from "@/components/JsonLd";
@@ -14,13 +15,12 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const p = getPost((await params).slug);
   if (!p) return {};
-  return {
-    title: p.title,
-    description: p.description,
-    alternates: { canonical: `/blog/${p.slug}` },
-    openGraph: { type: "article", title: p.title, description: p.description, url: `/blog/${p.slug}`, publishedTime: p.date.toISOString(), authors: [site.name], tags: p.tags.map((t) => tags[t].label) },
-    twitter: { card: "summary_large_image", title: p.title, description: p.description },
-  };
+  return pageMetadata({
+    title: p.seoTitle ?? p.title,
+    description: p.seoDescription ?? p.description,
+    path: `/blog/${p.slug}`,
+    openGraph: { type: "article", publishedTime: p.date.toISOString(), modifiedTime: (p.updated ?? p.date).toISOString(), authors: [site.name], tags: p.tags.map((t) => tags[t].label) },
+  });
 }
 
 export default async function PostPage({ params }: { params: Promise<{ slug: string }> }) {

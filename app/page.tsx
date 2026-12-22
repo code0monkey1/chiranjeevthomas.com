@@ -5,6 +5,7 @@ import type { CardProject } from "@/components/ProjectCard";
 import { SkillsShowcase } from "@/components/SkillsShowcase";
 import { Experience } from "@/components/Experience";
 import { Contact } from "@/components/Contact";
+import { JsonLd, profilePageLd } from "@/components/JsonLd";
 import { ChatMiso } from "@/components/chat/ChatMiso";
 
 export default function Home() {
@@ -30,6 +31,7 @@ export default function Home() {
         <div className="wrap"><Experience /></div>
       </section>
       <Contact />
+      <JsonLd data={profilePageLd()} />
     </>
   );
 }

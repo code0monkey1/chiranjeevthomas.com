@@ -4,7 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import { site } from "@/lib/content";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { JsonLd, personLd } from "@/components/JsonLd";
+import { JsonLd, personLd, websiteLd } from "@/components/JsonLd";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   description: site.description,
   authors: [{ name: site.name, url: site.url }],
   creator: site.name,
-  keywords: ["AI engineer", "agentic AI", "LangGraph", "LangChain", "RAG", "MCP", "full-stack engineer", "Next.js", "Bengaluru"],
+  keywords: ["AI engineer", "AI application engineer", "senior software engineer", "agentic applications", "agentic AI", "LangGraph", "LangChain", "RAG", "MCP", "full-stack software engineer", "Next.js", "Bengaluru"],
   alternates: { canonical: "/", types: { "application/rss+xml": "/rss.xml" } },
   openGraph: { type: "website", siteName: site.name, title: site.title, description: site.description, url: site.url, locale: "en_US" },
   twitter: { card: "summary_large_image", title: site.title, description: site.description },
@@ -42,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main id="main">{children}</main>
         <SiteFooter />
         <JsonLd data={personLd()} />
+        <JsonLd data={websiteLd()} />
       </body>
     </html>
   );

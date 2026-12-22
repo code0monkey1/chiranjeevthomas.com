@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProjects, getProject, getPosts, tags } from "@/lib/content";
+import { pageMetadata } from "@/lib/seo";
 import { renderMarkdown, splitWidgets } from "@/lib/markdown";
 import { Widget } from "@/components/widgets/Widgets";
 import { DemoVideo } from "@/components/DemoVideo";
@@ -15,13 +16,12 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const p = getProject((await params).slug);
   if (!p) return {};
-  return {
-    title: p.title,
-    description: p.description,
-    alternates: { canonical: `/projects/${p.slug}` },
-    openGraph: { type: "article", title: p.title, description: p.description, url: `/projects/${p.slug}` },
-    twitter: { card: "summary_large_image", title: p.title, description: p.description },
-  };
+  return pageMetadata({
+    title: p.seoTitle ?? p.title,
+    description: p.seoDescription ?? p.description,
+    path: `/projects/${p.slug}`,
+    openGraph: { type: "article" },
+  });
 }
 
 export default async function ProjectPage({ params }: { params: Promise<{ slug: string }> }) {

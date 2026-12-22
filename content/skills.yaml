@@ -29,8 +29,8 @@
 - title: Evals & observability
   kind: ai
   items:
-    - { name: Agent tracing, used: "Adding per-step traces to InvoiceChaser runs — in progress.", link: /projects/agent-observability }
-    - { name: Golden-set evals, used: "Checking tone and tool choice per escalation level before prompt changes ship — in progress.", link: /projects/agent-observability }
+    - { name: Agent tracing, used: "Every InvoiceChaser agent run is traced step by step.", link: /projects/agent-observability }
+    - { name: Golden-set evals, used: "A golden set grades tool choice, approvals and tone in CI on every prompt or model change.", link: /projects/agent-observability }
 - title: Frontend & mobile
   kind: fullstack
   items:

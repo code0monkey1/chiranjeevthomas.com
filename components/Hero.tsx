@@ -21,8 +21,8 @@ export function Hero() {
         <div className="hero-text">
           <div className="hero-head">
             <h1 id="hero-title" className="hero-title">
-              <span className="hero-name">{site.name}</span>
-              <span className="hero-role">Senior full-stack engineer, agentic applications</span>
+              <span className="hero-name">{site.name}</span>{" "}
+              <span className="hero-role">Senior full-stack software engineer, agentic applications</span>
             </h1>
             <p className="hero-status">
               <strong><span className="live-dot" aria-hidden="true" />{site.availability}</strong>
