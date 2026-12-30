@@ -48,7 +48,7 @@ export function NavLinks() {
         {links.map((l, i) => (
           <span key={l.href} className="nav-item">
             {i > 0 && <span className="nav-sep" aria-hidden="true">·</span>}
-            <Link href={l.href} onClick={close} aria-current={!l.href.startsWith("/#") && pathname.startsWith(l.href) ? "page" : undefined}>
+            <Link href={l.href} prefetch={false} onClick={close} aria-current={!l.href.startsWith("/#") && pathname.startsWith(l.href) ? "page" : undefined}>
               {l.label}
             </Link>
           </span>

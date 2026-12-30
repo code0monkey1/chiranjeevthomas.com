@@ -8,6 +8,8 @@ const OLD_PATHS = ["/home", "/design", "/product", "/pricing", "/marketing", "/w
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Inline the small global stylesheet into the HTML so first paint needs zero extra CSS round-trips.
+  experimental: { inlineCss: true },
   // The chat API reads content/ at runtime to build its search index.
   outputFileTracingIncludes: { "/api/chat": ["./content/**/*"] },
   // Fixed at build time (see lib/namespace.ts): the Pinecone namespace the chat searches (one per version of the

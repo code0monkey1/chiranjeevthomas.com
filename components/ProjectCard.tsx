@@ -37,14 +37,14 @@ export function ProjectCard({ p, wide = false }: { p: CardProject; wide?: boolea
         <span className={`work-tag${isLive ? " live" : ""}`}>{p.status}</span>
         {highlight && <span className={`work-tag${wide || p.slug === "grabbit-llm-search" ? " sand" : ""}`}>{highlight}</span>}
       </div>
-      <h3>{how ? <Link href={how} className="card-title-link">{p.title}</Link> : p.title}</h3>
+      <h3>{how ? <Link href={how} prefetch={false} className="card-title-link">{p.title}</Link> : p.title}</h3>
       <p>{p.summary}</p>
       {!wide && p.slug === "grabbit-llm-search" && <GrabbitEsMiniLab />}
       <ul className="tech-list" aria-label="Tech stack">
         {p.stack.map((s) => <li key={s} className="tech">{s}</li>)}
       </ul>
       <div className="project-actions">
-        {how && <Link href={how} className="btn primary sm">Read case study →</Link>}
+        {how && <Link href={how} prefetch={false} className="btn primary sm">Read case study →</Link>}
         {p.links.demo && (
           <a
             href={p.links.demo}

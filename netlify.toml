@@ -21,3 +21,10 @@
   to = "https://www.chiranjeevthomas.com/:splat"
   status = 301
   force = true
+
+# Static files in public/media/ are served directly by Netlify's edge CDN before Next.js headers() runs.
+# Give them immutable 1-year caching at both the edge and the browser.
+[[headers]]
+  for = "/media/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

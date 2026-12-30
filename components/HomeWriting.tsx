@@ -32,7 +32,7 @@ export function HomeWriting() {
           <h2 id="writing-title">Engineering Writing</h2>
           <p>Notes on building AI agents from scratch, state-based tool gating, and retrieval architecture.</p>
         </div>
-        <Link href="/blog" className="chip-btn">All writing ({posts.length}) →</Link>
+        <Link href="/blog" prefetch={false} className="chip-btn">All writing ({posts.length}) →</Link>
       </div>
 
       <article className="writing-card lift">
@@ -41,15 +41,15 @@ export function HomeWriting() {
             {formatDate(lead.date)} · {lead.readingMinutes} min read
           </p>
           <h3>
-            <Link href={`/blog/${lead.slug}`} className="card-title-link">
+            <Link href={`/blog/${lead.slug}`} prefetch={false} className="card-title-link">
               {lead.title}
             </Link>
           </h3>
           <p>{lead.description}</p>
           <div className="project-actions">
-            <Link href={`/blog/${lead.slug}`} className="btn primary sm">Read full post →</Link>
+            <Link href={`/blog/${lead.slug}`} prefetch={false} className="btn primary sm">Read full post →</Link>
             {linkedProject && (
-              <Link href={`/projects/${linkedProject.slug}`} className="btn sm">
+              <Link href={`/projects/${linkedProject.slug}`} prefetch={false} className="btn sm">
                 See {linkedProject.title.split(" — ")[0]} case study →
               </Link>
             )}
@@ -62,7 +62,7 @@ export function HomeWriting() {
         <ul className="writing-more">
           {more.map((post) => (
             <li key={post.slug}>
-              <Link href={`/blog/${post.slug}`}>
+              <Link href={`/blog/${post.slug}`} prefetch={false}>
                 <strong>{post.title} →</strong>
                 <span className="mono">{formatDate(post.date)} · {post.readingMinutes} min</span>
               </Link>

@@ -6,6 +6,7 @@ import { ChatMiso } from "./chat/ChatMiso";
 
 export function Hero() {
   const city = site.location.split(",")[0];
+  const initialLive = Boolean(process.env.GROQ_API_KEY);
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="wrap hero-grid">
@@ -13,12 +14,13 @@ export function Hero() {
           <div className="hero-top">
             <figure className="hero-avatar">
               <Image
-                src={site.photo.src}
+                src="/media/me-and-miso-avatar.webp"
                 alt={site.photo.alt}
-                width={site.photo.width}
-                height={site.photo.height}
+                width={440}
+                height={394}
                 priority
-                sizes="(max-width: 680px) 84px, 118px"
+                unoptimized
+                fetchPriority="high"
               />
             </figure>
             <p className="hero-status-pill">
@@ -35,19 +37,19 @@ export function Hero() {
             <p className="proof-heading">Production proof</p>
             <ul className="proof-ledger">
               <li>
-                <Link href="/projects/grabbit-llm-search">
+                <Link href="/projects/grabbit-llm-search" prefetch={false}>
                   <strong>Grabbit →</strong>
                   <span>Live LLM search · 14,000+ users · 44k+ orders</span>
                 </Link>
               </li>
               <li>
-                <Link href="/projects/invoicechaser">
+                <Link href="/projects/invoicechaser" prefetch={false}>
                   <strong>InvoiceChaser →</strong>
                   <span>LangGraph · 12 tools · 18-case CI evals</span>
                 </Link>
               </li>
               <li>
-                <Link href="/projects/devreferral">
+                <Link href="/projects/devreferral" prefetch={false}>
                   <strong>DevReferral →</strong>
                   <span>Founding Engineer · 6 yrs · 0 → 1</span>
                 </Link>
@@ -63,7 +65,7 @@ export function Hero() {
         </div>
 
         <div className="hero-chat">
-          <ChatMiso />
+          <ChatMiso initialLive={initialLive} />
         </div>
       </div>
     </section>

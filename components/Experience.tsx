@@ -15,7 +15,7 @@ function Highlights({ items }: { items: Highlight[] }) {
         {h.link && (
           <>
             {" "}
-            <Link href={h.link} className="case-link">
+            <Link href={h.link} prefetch={false} className="case-link">
               Read case study →
             </Link>
           </>

@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import { RagdollCat, MOOD_TEXT, type Mood } from "./RagdollCat";
-import { ChaseLoader } from "./ChaseLoader";
 import { CloseIcon, ResetIcon } from "../Icons";
 import { SUGGESTIONS } from "@/lib/suggestions";
-import { PRECOMPUTED } from "@/lib/precomputed";
 import { cachedTrace, normalizeQuestion } from "@/lib/answer-cache";
+
+// Loaded only while waiting for a live LLM response, keeping initial page JS lean.
+const ChaseLoader = dynamic(() => import("./ChaseLoader").then((m) => m.ChaseLoader), { ssr: false });
 
 type Source = { title: string; href: string };
 type Msg = { role: "user" | "bot"; text: string; sources?: Source[]; pending?: boolean; streaming?: boolean };
@@ -64,8 +66,8 @@ function emotion(q: string): Mood | null {
   return null;
 }
 
-/** `onClose` adds a close button, for when the chat is shown in a dialog. */
-export function ChatMiso({ onClose }: { onClose?: () => void } = {}) {
+/** `onClose` adds a close button, for when the chat is shown in a dialog. `initialLive` skips the mount /api/chat probe. */
+export function ChatMiso({ onClose, initialLive }: { onClose?: () => void; initialLive?: boolean } = {}) {
   const [msgs, setMsgs] = useState<Msg[]>([{ role: "bot", text: INTRO }]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,7 +76,9 @@ export function ChatMiso({ onClose }: { onClose?: () => void } = {}) {
   const [firstWords, setFirstWords] = useState("");
   // On narrow screens the trace sits under the chat, so it starts collapsed there.
   const [showTrace, setShowTrace] = useState(false);
-  const [mode, setMode] = useState<"checking" | "live" | "demo">("checking");
+  const [mode, setMode] = useState<"checking" | "live" | "demo">(
+    initialLive === undefined ? "checking" : initialLive ? "live" : "demo",
+  );
   const [mood, setMood] = useState<Mood>("idle");
   const [wish, setWish] = useState(0);
   const logRef = useRef<HTMLDivElement>(null);
@@ -85,8 +89,9 @@ export function ChatMiso({ onClose }: { onClose?: () => void } = {}) {
   // JS smooth scrolling isn't covered by the CSS reduced-motion rule.
   const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   useEffect(() => {
+    if (initialLive !== undefined) return;
     fetch("/api/chat").then((r) => r.json()).then((d) => setMode(d.live ? "live" : "demo")).catch(() => setMode("demo"));
-  }, []);
+  }, [initialLive]);
   // Links to #ask-miso (from the contact band or Miso's case study) bring the inline chat into view and focus the composer.
   useEffect(() => {
     const onHash = () => {
@@ -124,8 +129,9 @@ export function ChatMiso({ onClose }: { onClose?: () => void } = {}) {
       settle(emo, 5500);
       return;
     }
-    // Suggestion answers were computed when this version of the site was built and ship in the page,
-    // so they show at once with no request. They don't depend on the conversation, so history doesn't matter.
+    // Suggestion answers were computed when this version of the site was built and loaded on demand
+    // so they don't bloat the initial page JS bundle.
+    const { PRECOMPUTED } = await import("@/lib/precomputed");
     const pre = PRECOMPUTED[normalizeQuestion(q)];
     if (pre) {
       const t0 = performance.now();

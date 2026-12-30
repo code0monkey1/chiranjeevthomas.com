@@ -37,7 +37,7 @@ export function SkillsShowcase({ groups }: { groups: SkillGroup[] }) {
               <strong className="skill-detail-name">{selected.name}</strong>
               <span className="skill-detail-text">{selected.used}</span>
             </div>
-            {selected.link && <Link href={selected.link} className="btn sm">See the project →</Link>}
+            {selected.link && <Link href={selected.link} prefetch={false} className="btn sm">See the project →</Link>}
           </div>
         </div>
       )}
