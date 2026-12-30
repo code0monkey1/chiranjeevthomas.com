@@ -6,14 +6,13 @@ import { CloseIcon, MenuIcon } from "./Icons";
 
 const links = [
   { href: "/#work", label: "Projects" },
-  { href: "/#skills", label: "Skills" },
   { href: "/#experience", label: "Experience" },
   { href: "/blog", label: "Writing" },
 ];
 
 // Client-side so the header can mark the current section with aria-current and run the phone menu.
 // On phones the links sit behind a Menu button; on wider screens the button is hidden and the links always show.
-export function NavLinks({ resumeHref }: { resumeHref: string | null }) {
+export function NavLinks() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -46,13 +45,15 @@ export function NavLinks({ resumeHref }: { resumeHref: string | null }) {
         {open ? <CloseIcon /> : <MenuIcon />}Menu
       </button>
       <div ref={panel} id="nav-menu" className={`nav-links${open ? " open" : ""}`}>
-        {links.map((l) => (
-          <Link key={l.href} href={l.href} onClick={close} aria-current={!l.href.startsWith("/#") && pathname.startsWith(l.href) ? "page" : undefined}>
-            {l.label}
-          </Link>
+        {links.map((l, i) => (
+          <span key={l.href} className="nav-item">
+            {i > 0 && <span className="nav-sep" aria-hidden="true">·</span>}
+            <Link href={l.href} onClick={close} aria-current={!l.href.startsWith("/#") && pathname.startsWith(l.href) ? "page" : undefined}>
+              {l.label}
+            </Link>
+          </span>
         ))}
-        {resumeHref && <a href={resumeHref} onClick={close} className="nav-resume">Résumé<span className="sr-only"> (PDF)</span></a>}
-        <Link href="/#contact" onClick={close} className="nav-contact">Contact</Link>
+        <Link href="/#contact" onClick={close} className="nav-contact-mobile">Contact →</Link>
       </div>
     </>
   );

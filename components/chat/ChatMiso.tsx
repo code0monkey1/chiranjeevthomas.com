@@ -82,11 +82,22 @@ export function ChatMiso({ onClose }: { onClose?: () => void } = {}) {
   const ctl = useRef<AbortController | null>(null);
   const moodTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // JS smooth scrolling isn't covered by the CSS reduced-motion rule.
+  const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   useEffect(() => {
     fetch("/api/chat").then((r) => r.json()).then((d) => setMode(d.live ? "live" : "demo")).catch(() => setMode("demo"));
   }, []);
-  // JS smooth scrolling isn't covered by the CSS reduced-motion rule.
-  const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  // Links to #ask-miso (from the contact band or Miso's case study) bring the inline chat into view and focus the composer.
+  useEffect(() => {
+    const onHash = () => {
+      if (location.hash !== "#ask-miso") return;
+      document.getElementById("ask-miso")?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+      requestAnimationFrame(() => document.getElementById("ask-box")?.focus({ preventScroll: true }));
+    };
+    window.addEventListener("hashchange", onHash);
+    onHash();
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: scrollBehavior() });
   }, [msgs]);
@@ -208,7 +219,7 @@ export function ChatMiso({ onClose }: { onClose?: () => void } = {}) {
   const atRest = msgs.length === 1;
 
   return (
-    <div className={`chat${busy ? " busy" : ""}`} role="region" aria-label="Ask Miso, an AI assistant that answers questions about Chiranjeev's work" aria-busy={busy}>
+    <div id={onClose ? undefined : "ask-miso"} className={`chat${busy ? " busy" : ""}`} role="region" aria-label="Ask Miso, an AI assistant that answers questions about Chiranjeev's work" aria-busy={busy}>
       {busy && (
         <span aria-hidden="true">
           <div className="busy-glow" />
